@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<gresources>
-  <gresource prefix="/io/github/kem_a/kiwicalendar/ui/common">
-    <file compressed="true">gcal-calendar-row.ui</file>
-    <file compressed="true">gcal-calendar-combo-row.ui</file>
-    <file compressed="true">gcal-date-chooser.ui</file>
-    <file compressed="true">gcal-date-chooser-day.ui</file>
-  </gresource>
-</gresources>
