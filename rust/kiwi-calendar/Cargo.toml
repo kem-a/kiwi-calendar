@@ -1,0 +1,20 @@
+[package]
+name = "kiwi-calendar"
+version = "52.0.0-alpha"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glib.workspace = true
+gio.workspace = true
+gtk.workspace = true
+adw.workspace = true
+gweather.workspace = true
+eds.workspace = true
+soup = { package = "soup3", version = "0.9" }
+gettext-rs = { version = "0.7", features = ["gettext-system"] }
+libc = "0.2"
+unicode-bidi = "0.3"
+
+[build-dependencies]
+glib-build-tools = "0.22"

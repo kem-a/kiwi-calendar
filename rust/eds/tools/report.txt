@@ -1,0 +1,57 @@
+missing from GIR:
+  i_cal_error
+  i_cal_error_enum_to_string
+  i_cal_error_quark
+
+need manual safe wrapper:
+  e_cal_client_create_object
+  e_cal_client_create_object_finish
+  e_cal_client_create_object_sync
+  e_cal_client_create_objects_sync
+  e_cal_client_generate_instances_for_object_sync
+  e_cal_client_get_object_list_sync
+  e_cal_client_get_object_sync
+  e_cal_client_get_timezone_sync
+  e_cal_client_get_view_sync
+  e_cal_client_modify_object
+  e_cal_client_modify_object_finish
+  e_cal_client_remove_object
+  e_cal_client_remove_object_finish
+  e_cal_component_datetime_new_take
+  e_cal_component_set_descriptions
+  e_cal_component_set_rrules
+  e_client_refresh
+  e_client_refresh_finish
+  e_named_parameters_free
+  e_named_parameters_new
+  e_named_parameters_set
+  e_source_get_extension
+  e_source_get_last_credentials_required_arguments
+  e_source_get_last_credentials_required_arguments_finish
+  e_source_invoke_authenticate
+  e_source_invoke_authenticate_finish
+  e_source_new
+  e_source_new_with_uid
+  e_source_registry_commit_source
+  e_source_registry_commit_source_finish
+  e_source_registry_refresh_backend
+  e_source_registry_refresh_backend_finish
+  e_source_webdav_dup_uri
+  e_source_webdav_set_uri
+  e_source_write
+  e_source_write_finish
+  e_time_parse_date_and_time
+  e_trust_prompt_run_for_source
+  e_trust_prompt_run_for_source_finish
+  e_util_change_uri_component
+  e_webdav_discover_free_discovered_sources
+  e_webdav_discover_sources_sync
+  gclue_client_call_stop
+  gclue_client_call_stop_finish
+  gclue_simple_new
+  gclue_simple_new_finish
+  i_cal_component_foreach_tzid
+  i_cal_timezone_get_utc_offset
+
+warnings:
+  unknown value type SoupURIComponent (e_util_change_uri_component), using c_int

@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["eds", "kiwi-calendar"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+glib = { version = "0.22", features = ["v2_80"] }
+gio = { version = "0.22", features = ["v2_80"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+gweather = { package = "libgweather", version = "4.8" }
+eds = { path = "eds" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

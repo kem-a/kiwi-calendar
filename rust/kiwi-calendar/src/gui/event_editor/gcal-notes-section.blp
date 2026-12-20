@@ -1,0 +1,13 @@
+using Gtk 4.0;
+
+template $GcalNotesSection: $GcalEventEditorSection {
+  styles [
+    "notes-section",
+  ]
+
+  $GcalNotesRow notes_row {
+    title: _("Notes");
+    editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
+    notify::text => $on_notes_row_text_changed_cb(template);
+  }
+}

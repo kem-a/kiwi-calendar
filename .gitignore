@@ -1,0 +1,8 @@
+_build/
+tags*
+src/tags
+src/views/tags
+src/views/.dirstamp
+*.goutputstream*
+.flatpak-builder
+**/*~
