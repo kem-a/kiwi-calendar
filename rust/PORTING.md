@@ -2,9 +2,8 @@
 
 ## Decisions (2026-12-19)
 
-Layout: the Rust version is built in `rust/` next to the untouched C tree (`src/`, `tests/`).
-The C code is the reference until the Rust version reaches parity, then it is removed (after
-the user confirms). Ruled out: a hybrid C/Rust static library (glue code thrown away later) and
+Layout: the Rust version was built in `rust/` next to the C tree (`src/`, `tests/`), which was the
+reference until parity and was removed on 2026-12-20 after the user confirmed. Ruled out: a hybrid C/Rust static library (glue code thrown away later) and
 an in-place rewrite (no git, Nextcloud-synced folder, nothing recoverable).
 
 Bindings: gtk4 0.11, libadwaita 0.9 and libgweather 4.8 crates are used (all on glib 0.22).
@@ -22,16 +21,17 @@ installer (data, po, schema) and will call cargo. Build output must stay out of 
 use `CARGO_TARGET_DIR=$HOME/.cache/kiwi-calendar-rust/target`. Build inside the toolbox:
 `toolbox run -c fedora-toolbox-45 ...`.
 
-Meson: `meson setup <builddir> -Dimplementation=rust` builds the Rust port through
-`rust/meson.build` (cargo via `rust/tools/cargo-build.sh`, config passed as `KIWI_*` variables read by
-`config.rs`, translated metainfo passed in `KIWI_METAINFO`), installs the same files as the C build,
-and `meson test` runs the cargo test suite. The default stays `c` until the switchover; then
-`po/POTFILES.in` must list the `.rs` and Rust-side `.blp` files instead of the C ones: generate it
-with `python3 -I rust/tools/potfiles.py > po/POTFILES.in`. Checked with xgettext 1.0: the Rust POT
-has every C msgid (the window's appear once it is ported) plus 4 the C POTFILES never listed
-("%B %e", "%e %B %Y", "Recurring", "%s • Recurring" from date-chooser-day, month-cell and
-search-hit-event), so existing translations keep working. Set
-`CARGO_TARGET_DIR` (or use a build dir outside Nextcloud) to keep cargo output out of the sync.
+Meson: `meson setup <builddir>` builds the app through `rust/meson.build` (cargo via
+`rust/tools/cargo-build.sh`, config passed as `KIWI_*` variables read by `config.rs`, translated
+metainfo passed in `KIWI_METAINFO`); `meson test` runs the cargo test suite. `po/POTFILES.in` is
+generated with `python3 -I rust/tools/potfiles.py > po/POTFILES.in`, and `po/meson.build` adds
+`--keyword=gettext_noop`. Set `CARGO_TARGET_DIR` (or use a build dir outside Nextcloud) to keep
+cargo output out of the sync.
+
+Switchover (2026-12-20): the C sources (`src/`) and C tests were removed and the C build stripped
+from Meson. The C reference is commit `6a2f230` (github.com/kem-a/kiwi-calendar);
+`tools/check-port.py` compares against a C tree in `src/`, so check that commit out next to `rust/`
+to use it.
 
 ## Conventions every ported file follows
 

@@ -1,4 +1,4 @@
-# Builds the Rust port with cargo: meson setup -Dimplementation=rust
+# Builds Kiwi Calendar with cargo (called from the top-level meson.build).
 # Keep CARGO_TARGET_DIR outside synced folders; it defaults to the Meson build dir.
 
 cargo = find_program('cargo')

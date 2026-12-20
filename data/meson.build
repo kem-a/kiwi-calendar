@@ -1,34 +1,17 @@
 subdir('icons')
 
-if get_option('implementation') == 'rust'
-  # The Rust port keeps a static copy of the mkenums output
-  enums_xml = []
-  configure_file(
-    input: meson.global_source_root() / 'rust' / 'kiwi-calendar' / 'data' / 'io.github.kem_a.kiwicalendar.enums.xml',
-    output: 'io.github.kem_a.kiwicalendar.enums.xml',
-    copy: true,
-    install: true,
-    install_dir: calendar_schemadir
-  )
-else
-  enum_headers = files(src_dir / 'gcal-enums.h')
-
-  enums_xml = gnome.mkenums(
-    'io.github.kem_a.kiwicalendar.enums.xml',
-           sources: enum_headers,
-          comments: '<!-- @comment@ -->',
-             fhead: '<schemalist>',
-             vhead: '  <@type@ id="io.github.kem_a.kiwicalendar.@EnumName@">',
-             vprod: '    <value nick="@valuenick@" value="@valuenum@"/>',
-             vtail: '  </@type@>',
-             ftail: '</schemalist>',
-    install_header: true,
-       install_dir: calendar_schemadir
-  )
-endif
+# The enums used by the schema (static copy of the former glib-mkenums output)
+enums_xml = []
+configure_file(
+  input: meson.global_source_root() / 'rust' / 'kiwi-calendar' / 'data' / 'io.github.kem_a.kiwicalendar.enums.xml',
+  output: 'io.github.kem_a.kiwicalendar.enums.xml',
+  copy: true,
+  install: true,
+  install_dir: calendar_schemadir
+)
 
 # Desktop files
-# Note: This name is registered in gcal-weather-service.c.
+# Note: This name is registered in rust/kiwi-calendar/src/weather/weather_service.rs.
 desktop_conf = configuration_data()
 desktop_conf.set('icon', application_id)
 desktop = i18n.merge_file(

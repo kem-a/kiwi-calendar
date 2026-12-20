@@ -1,9 +1,9 @@
-# Rust port status (2026-12-20)
+# Rust port status (2026-12-20, after the switchover)
 
 ## Where it stands
 
-All 95 C files of Kiwi Calendar are ported to Rust in `rust/`; the C tree in `src/` and `tests/`
-is untouched and still the default build. `python3 -I rust/tools/check-port.py` reports 95 of 95
+All 95 C files of Kiwi Calendar were ported to Rust in `rust/`. The C sources and C tests were
+removed after the switchover; the C reference is commit `6a2f230`. Meson builds only the Rust app. `python3 -I rust/tools/check-port.py` reports 95 of 95
 ported, every copyright header carried over, every translatable string present, no `todo!()`.
 
 Tests (`cargo test -p kiwi-calendar -- --test-threads=1` in the toolbox): 247 passed, 0 failed in
@@ -22,17 +22,17 @@ the month, week, agenda (narrow) views and the editor render correctly
 Translations: xgettext over the Rust sources yields all 361 C msgids plus 4 the C POTFILES never
 listed, so the existing `.po` files keep working.
 
-Meson: `meson setup <dir> -Dimplementation=rust` builds, installs (same file set as the C build)
-and tests the Rust port. Default is still `c`.
+Meson: `meson setup <dir>` builds and installs the app (same 88-file set as the C build did);
+`meson test` runs the cargo suite (passes).
 
 ## What changed outside `rust/`
 
-- `meson_options.txt`: new `implementation` option (`c` default, `rust`).
-- `meson.build`: builds `rust/` instead of `src/` + `tests/` when `implementation=rust`;
-  `gsettings-desktop-schemas` and `fribidi` are required only for the C build.
-- `data/meson.build`: in Rust mode installs the static enums XML from `rust/kiwi-calendar/data`.
-The C configuration has not been re-run after these edits (the toolbox lacks the
-`gsettings-desktop-schemas` devel package), so "the C build is unchanged" is unverified.
+- `src/`, the C files in `tests/` and `.clang-format` removed (`tests/calendar.ics` stays).
+- `meson.build`: C compiler, `config.h` and C dependency checks removed; checks the libraries cargo
+  links; builds `rust/`. `meson_options.txt`: only `profile` remains.
+- `data/meson.build`: installs the static enums XML from `rust/kiwi-calendar/data`.
+- `po/POTFILES.in` generated from the Rust sources; `po/meson.build` adds `--keyword=gettext_noop`.
+- `README.md`: notes the port (dated, as the GPL asks) and the build requirements.
 
 ## Decisions
 
@@ -43,19 +43,15 @@ make Rust panic (listed as deliberate differences).
 
 ## Open items
 
-1. Done: isolated EDS harness, screenshots, release profile, Meson `buildtype=release` build/install.
-2. Flaky: twice in full release runs, `t3_recurring_event_in_the_editor` timed out waiting for a
-   widget and `t9_screenshots` then failed; both pass alone, in sequence, and in a later full run
-   (window/frame timing; select tests with `KIWI_TEST_EDS_ONLY=eds::t0_isolation,eds::t3_...`).
-3. `git init` and a baseline commit of C + Rust before the switchover edits (user's call).
-4. Switchover: regenerate `po/POTFILES.in` with `rust/tools/potfiles.py`, make `rust` the Meson
-   default, then (after the user confirms) remove `src/` and the C `tests/`.
-5. User decisions on the C bugs kept for parity (list in PORTING.md). The most visible ones from the
-   EDS run: "Only This Event" edits do not appear until the view reloads; timed events shift by the
-   UTC offset when the local zone name is a path libical does not know (inside the toolbox). Also the week grid
+1. Flaky window-drawing timing in `tests/eds.rs` seen twice in full release runs
+   (`t3_recurring_event_in_the_editor`, then `t9_screenshots`); both pass alone, in sequence and
+   in later full runs. Select tests with `KIWI_TEST_EDS_ONLY=eds::t0_isolation,eds::t3_...`.
+2. User decisions on the C bugs kept for parity (list in PORTING.md). Most visible: "Only This
+   Event" edits do not appear until the view reloads; timed events shift by the UTC offset when the
+   local zone name is a path libical does not know (inside the toolbox); the week grid
    `debug_assert!` that aborts debug builds for UTC events near local midnight at week edges
-   (suggested: warn and clamp), the workday off-by-one and the timer seconds/microseconds mix-up.
-6. One unexplained `range_tree` test-binary failure during a full run (passed in every rerun;
-   possibly memory pressure).
-7. Optional clean-ups: three private copies of a `set_date_time` helper, `gcal_template_handler_id`
-   could move to utils, gtk-rs `glib::SignalGroup` could replace manual handler bookkeeping.
+   (suggested: warn and clamp); the workday off-by-one; the timer seconds/microseconds mix-up.
+3. One unexplained `range_tree` test-binary failure during an early full run (passed every rerun).
+4. Optional clean-ups: three private copies of a `set_date_time` helper, `gcal_template_handler_id`
+   could move to utils, `glib::SignalGroup` could replace manual handler bookkeeping, `.gitignore`
+   still lists old `src/` tag files.

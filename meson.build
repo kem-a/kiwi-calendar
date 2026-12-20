@@ -1,6 +1,5 @@
 project(
   'kiwi-calendar',
-               'c',
            version: '52.alpha',
            license: 'GPL3+',
      meson_version: '>= 0.58.0'
@@ -55,14 +54,6 @@ development_release = calendar_minor_version.startswith('alpha') or \
                       calendar_minor_version.startswith('beta') or \
                       calendar_minor_version.startswith('rc')
 calendar_debug = development_release or calendar_buildtype.contains('debug')
-enable_tracing = get_option('tracing')
-
-cc = meson.get_compiler('c')
-
-config_h = configuration_data()
-
-project_url = 'https://github.com/kem-a/kiwicalendar'
-package_bugreport = project_url + '/issues'
 
 # release tag for the about dialog and metainfo release infos
 if development_release
@@ -71,129 +62,29 @@ else
   release_tag = calendar_version
 endif
 
-# package
-set_defines = [
-  ['PACKAGE', meson.project_name()],
-  ['PACKAGE_BUGREPORT', package_bugreport],
-  ['PACKAGE_NAME', meson.project_name()],
-  ['PACKAGE_STRING', '@0@ @1@'.format(meson.project_name(), calendar_version)],
-  ['PACKAGE_TARNAME', meson.project_name()],
-  ['PACKAGE_URL', project_url],
-  ['MAJOR_VERSION', calendar_major_version],
-  ['RELEASE_TAG', release_tag],
-  ['PACKAGE_VERSION', calendar_version + rev],
-  ['VERSION', calendar_version + rev],
-  ['GETTEXT_PACKAGE', meson.project_name()],
-  ['PROFILE', profile],
-  ['NAME_SUFFIX', name_suffix],
-  ['APPLICATION_ID', application_id]
-]
-
-foreach define: set_defines
-  config_h.set_quoted(define[0], define[1])
-endforeach
-
-assert(cc.has_function('strerror'), '"strerror" not found')
-
-# options
-config_h.set('ENABLE_TRACING', enable_tracing)
-config_h.set('HANDY_USE_UNSTABLE_API', true)
-
-# _NL_TIME_FIRST_WEEKDAY is an enum and not a define
-nl_time_first_weekday_src = '''
-  #include <langinfo.h>
-  int main() {
-    nl_langinfo(_NL_TIME_FIRST_WEEKDAY);
-  };
-'''
-
-config_h.set('HAVE__NL_TIME_FIRST_WEEKDAY', cc.compiles(nl_time_first_weekday_src),
-         description: 'Define if _NL_TIME_FIRST_WEEKDAY is available')
-
-# Not all systems support nl_langinfo (ALTMON_*)
-altmon_src = '''
-  /* _GNU_SOURCE is required by glibc 2.27.  */
-  #define _GNU_SOURCE
-  #include <langinfo.h>
-  int main() {
-    nl_langinfo (ALTMON_1);
-    nl_langinfo (ALTMON_2);
-    nl_langinfo (ALTMON_3);
-    nl_langinfo (ALTMON_4);
-    nl_langinfo (ALTMON_5);
-    nl_langinfo (ALTMON_6);
-    nl_langinfo (ALTMON_7);
-    nl_langinfo (ALTMON_8);
-    nl_langinfo (ALTMON_9);
-    nl_langinfo (ALTMON_10);
-    nl_langinfo (ALTMON_11);
-    nl_langinfo (ALTMON_12);
-  };
-'''
-
-config_h.set('HAVE_ALTMON', cc.compiles(altmon_src),
-         description: 'Define if ALTMON_* constants are available')
-
-# Compiler flags
-common_flags = [
-  '-DHAVE_CONFIG_H',
-  '-DPACKAGE_LOCALE_DIR="@0@"'.format(calendar_localedir),
-  '-DPACKAGE_DATA_DIR="@0@"'.format(calendar_pkgdatadir),
-  '-DUI_DATA_DIR="@0@"'.format(calendar_datadir, 'style'),
-  '-DEDS_DISABLE_DEPRECATED',
-  '-DGWEATHER_I_KNOW_THIS_IS_UNSTABLE'
-]
-
-if calendar_debug
-  common_flags += [
-    '-DG_DISABLE_CAST_CHECKS',
-    '-Werror=implicit-fallthrough',
-  ]
-elif calendar_buildtype == 'release'
-  common_flags += [
-    '-DG_DISABLE_ASSERT',
-    '-DG_DISABLE_CHECKS',
-    '-DG_DISABLE_CAST_CHECKS'
-  ]
-endif
-
-add_project_arguments(common_flags, language: 'c')
-
 
 ################
 # Dependencies #
 ################
-libical_dep = dependency('libical', version: '>= 1.0')
-config_h.set('HAVE_LIBICAL', libical_dep.found())
 
-assert(cc.has_function('icaltime_days_in_year', dependencies: libical_dep),
-       'Error: icaltime_days_in_year() not found in libical!. Upgrade your libical library.')
-
-# The Rust port (-Dimplementation=rust) needs these only at runtime or not at all
-build_c = get_option('implementation') == 'c'
-gsettings_desktop_schemas_dep = dependency('gsettings-desktop-schemas', version: '>= 50.alpha', required: build_c)
-libedataserverui_dep = dependency('libedataserverui4-1.0', version: '>= 3.45.1')
-libedataserver_dep = dependency('libedataserver-1.2', version: '>= 3.45.1')
-libecal_dep = dependency('libecal-2.0', version: '>= 3.45.1')
-libsoup_dep = dependency('libsoup-3.0')
-libadwaita_dep = dependency('libadwaita-1', version: '>= 1.8.alpha')
-fribidi_dep = dependency('fribidi', required: build_c)
-glib_dep = dependency('glib-2.0', version: '>= 2.80.0')
-gtk_dep = dependency('gtk4', version: '>= 4.21.2')
-gio_dep = dependency('gio-2.0', version: '>= 2.58.0')
-gweather_dep = dependency('gweather4')
-geoclue_dep = dependency('libgeoclue-2.0', version: '>=2.4')
-m_dep = cc.find_library('m')
+# Linked by cargo (rust/); checked here so a missing library fails at configure time.
+dependency('libical-glib', version: '>= 3.0')
+dependency('libedataserverui4-1.0', version: '>= 3.45.1')
+dependency('libedataserver-1.2', version: '>= 3.45.1')
+dependency('libecal-2.0', version: '>= 3.45.1')
+dependency('libsoup-3.0')
+dependency('libadwaita-1', version: '>= 1.8.alpha')
+dependency('glib-2.0', version: '>= 2.80.0')
+dependency('gio-2.0', version: '>= 2.80.0')
+dependency('gtk4', version: '>= 4.22.0')
+dependency('gweather4')
+dependency('libgeoclue-2.0', version: '>=2.4')
 
 gnome = import('gnome')
 i18n = import('i18n')
-pkg = import('pkgconfig')
-
-top_inc = include_directories('.')
 
 data_dir = meson.global_source_root() / 'data'
 po_dir = meson.global_source_root() / 'po'
-src_dir = meson.global_source_root() / 'src'
 
 
 ###########
@@ -201,18 +92,8 @@ src_dir = meson.global_source_root() / 'src'
 ###########
 
 subdir('data')
-if get_option('implementation') == 'rust'
-  subdir('rust')
-else
-  subdir('src')
-  subdir('tests')
-endif
+subdir('rust')
 subdir('po')
-
-configure_file(
-         output: 'config.h',
-  configuration: config_h
-)
 
 summary({
   'Source': meson.global_source_root(),
@@ -220,7 +101,6 @@ summary({
 })
 summary({
   'Debug': calendar_debug,
-  'Tracing': enable_tracing,
 }, section: 'Development')
 
 
