@@ -6,7 +6,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: gnome-calendar master\n"
-"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwicalendar/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
 "POT-Creation-Date: 2020-01-21 15:09+0000\n"
 "PO-Revision-Date: 2020-01-24 08:39+0800\n"
 "Language-Team: Pasukan Terjemahan GNOME Malaysia\n"

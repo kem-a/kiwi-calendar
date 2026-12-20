@@ -7,7 +7,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: bosnianuniversetranslation\n"
-"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwicalendar/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
 "POT-Creation-Date: 2026-09-16 12:22+0000\n"
 "PO-Revision-Date: 2026-09-18 20:23+0200\n"
 "Last-Translator: Alen Galinec <mind.on.warp@gmail.com>\n"

@@ -9,7 +9,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: unnamed project\n"
-"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwicalendar/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
 "POT-Creation-Date: 2026-07-31 09:46+0000\n"
 "PO-Revision-Date: 2026-08-10 09:21+0200\n"
 "Last-Translator: Fran Dieguez <fran.dieguez@gnome.org>\n"

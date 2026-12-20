@@ -21,12 +21,14 @@ GEN = $(TARGET)/data
 DESKTOP = $(GEN)/$(APP_ID).desktop
 METAINFO = $(GEN)/$(APP_ID).metainfo.xml
 SCHEMA = $(GEN)/$(APP_ID).gschema.xml
+THIRD_PARTY = $(TARGET)/THIRD-PARTY-LICENSES.txt
 ICONS := $(shell cd data/icons && find hicolor -type f)
 SCHEMAS = $(DESTDIR)$(DATADIR)/glib-2.0/schemas
+LICENSEDIR = $(DESTDIR)$(DATADIR)/licenses/$(NAME)
 
 # The .mo files sit next to the binary's ../share/locale, so translations also work from
 # the build tree; a build-tree run finds its GSettings schema on its own.
-all: $(MO) $(DESKTOP) $(METAINFO) $(SCHEMA)
+all: $(MO) $(DESKTOP) $(METAINFO) $(SCHEMA) $(THIRD_PARTY)
 	KIWI_METAINFO=$(abspath $(METAINFO)) $(CARGO) build --release --locked $(CARGO_FLAGS)
 
 $(TARGET)/share/locale/%/LC_MESSAGES/$(NAME).mo: po/%.po
@@ -46,6 +48,10 @@ $(METAINFO): src/appdata/$(APP_ID).metainfo.xml.in.in $(wildcard po/*.po)
 $(SCHEMA): data/$(APP_ID).gschema.xml.in
 	mkdir -p $(@D) && sed 's|@GETTEXT_PACKAGE@|$(NAME)|' $< > $@
 
+# License files of the crates in the binary, shipped next to COPYING
+$(THIRD_PARTY): Cargo.lock scripts/third-party-licenses.sh
+	mkdir -p $(@D) && CARGO="$(CARGO)" bash scripts/third-party-licenses.sh $@
+
 check:
 	$(CARGO) test --locked $(CARGO_FLAGS) -- --test-threads=1
 
@@ -64,6 +70,8 @@ install:
 	for l in $(LANGS); do \
 	  install -Dm644 $(TARGET)/share/locale/$$l/LC_MESSAGES/$(NAME).mo \
 	    $(DESTDIR)$(DATADIR)/locale/$$l/LC_MESSAGES/$(NAME).mo; done
+	install -Dm644 COPYING $(LICENSEDIR)/COPYING
+	install -Dm644 $(THIRD_PARTY) $(LICENSEDIR)/THIRD-PARTY-LICENSES.txt
 	[ -n "$(DESTDIR)" ] || glib-compile-schemas $(SCHEMAS)
 	[ -n "$(DESTDIR)" ] || gtk-update-icon-cache -qtf $(DATADIR)/icons/hicolor || true
 
@@ -74,7 +82,9 @@ uninstall:
 	  $(SCHEMAS)/$(APP_ID).gschema.xml $(SCHEMAS)/$(APP_ID).enums.xml \
 	  $(DESTDIR)$(DATADIR)/dbus-1/services/$(APP_ID).service \
 	  $(ICONS:%=$(DESTDIR)$(DATADIR)/icons/%) \
-	  $(LANGS:%=$(DESTDIR)$(DATADIR)/locale/%/LC_MESSAGES/$(NAME).mo)
+	  $(LANGS:%=$(DESTDIR)$(DATADIR)/locale/%/LC_MESSAGES/$(NAME).mo) \
+	  $(LICENSEDIR)/COPYING $(LICENSEDIR)/THIRD-PARTY-LICENSES.txt
+	-rmdir $(LICENSEDIR)
 	[ -n "$(DESTDIR)" ] || glib-compile-schemas $(SCHEMAS)
 	[ -n "$(DESTDIR)" ] || gtk-update-icon-cache -qtf $(DATADIR)/icons/hicolor || true
 

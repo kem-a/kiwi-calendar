@@ -7,7 +7,7 @@ Manage your schedule.
 Kiwi Calendar is a fork of [GNOME Calendar](https://gitlab.gnome.org/GNOME/gnome-calendar),
 changed on 2026-12-19. The changes include a new name and application ID, the removal of the
 GNOME Shell search provider and the removal of GNOME and GitLab project files. On 2026-12-20
-the code was ported from C to Rust (see [docs/PORTING.md](docs/PORTING.md)).
+the code was ported from C to Rust.
 
 Kiwi Calendar is free software under the GNU General Public License, version 3
 or later. See [COPYING](COPYING). The copyright notices of the original

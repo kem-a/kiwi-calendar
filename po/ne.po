@@ -6,7 +6,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Gnome Nepali Translation Project\n"
-"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwicalendar/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
 "POT-Creation-Date: 2025-03-10 17:41+0000\n"
 "PO-Revision-Date: 2025-03-11 20:59+0545\n"
 "Last-Translator: Pawan Chitrakar <chautari@gmail.com>\n"

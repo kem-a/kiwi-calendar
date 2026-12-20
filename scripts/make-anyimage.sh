@@ -168,6 +168,11 @@ done
 install -Dm644 /usr/share/metainfo/io.github.kem_a.kiwicalendar.metainfo.xml \
     "$APPDIR/share/metainfo/io.github.kem_a.kiwicalendar.metainfo.xml"
 
+# ── Bundle license files ────────────────────────────────────────────
+# COPYING and the crate licenses; not named in the binary either.
+mkdir -p "$APPDIR/share/licenses"
+cp -r /usr/share/licenses/kiwi-calendar "$APPDIR/share/licenses/"
+
 # ── Bundle the weather locations database ───────────────────────────
 # Read by libgweather, not named in the binary, so quick-sharun skips it.
 if [ -d /usr/share/libgweather-4 ]; then

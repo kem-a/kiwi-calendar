@@ -6,7 +6,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwicalendar/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
 "POT-Creation-Date: 2026-01-05 23:09+0000\n"
 "PO-Revision-Date: 2026-01-22 17:47+0500\n"
 "Last-Translator: Umidjon Almasov <umidjon@almasov.uz>\n"
