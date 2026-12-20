@@ -64,9 +64,9 @@
     <color type="primary" scheme_preference="dark">#613583</color>
   </branding>
 
-  <url type="homepage">https://github.com/kem-a/kiwicalendar</url>
-  <url type="bugtracker">https://github.com/kem-a/kiwicalendar/issues</url>
-  <url type="vcs-browser">https://github.com/kem-a/kiwicalendar</url>
+  <url type="homepage">https://github.com/kem-a/kiwi-calendar</url>
+  <url type="bugtracker">https://github.com/kem-a/kiwi-calendar/issues</url>
+  <url type="vcs-browser">https://github.com/kem-a/kiwi-calendar</url>
 
   <requires>
     <display_length compare="ge">360</display_length>

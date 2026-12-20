@@ -32,7 +32,7 @@ fn init() {
 }
 
 /// Runs `f` with a default `GcalApplication`, on a context of its own (see "Testing trap"
-/// in PORTING.md).
+/// in docs/PORTING.md).
 fn with_application(f: impl FnOnce()) {
     glib::MainContext::new()
         .with_thread_default(|| {

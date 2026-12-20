@@ -1,41 +1,12 @@
 # Porting Kiwi Calendar from C to Rust
 
-## Decisions (2026-12-19)
-
-Layout: the Rust version was built in `rust/` next to the C tree (`src/`, `tests/`), which was the
-reference until parity and was removed on 2026-12-20 after the user confirmed. Ruled out: a hybrid C/Rust static library (glue code thrown away later) and
-an in-place rewrite (no git, Nextcloud-synced folder, nothing recoverable).
-
-Bindings: gtk4 0.11, libadwaita 0.9 and libgweather 4.8 crates are used (all on glib 0.22).
-Evolution Data Server, libical-glib and geoclue have no usable crates, so `rust/eds` holds
-bindings produced by `rust/eds/tools/gen.py` from the system GIR files, limited to the symbols
-the app uses. Ruled out: the upstream `gir` tool (building downloaded code was blocked in this
-environment) and replacing EDS with a pure-Rust store (loses online accounts and sync).
-
-UI: the `.blp` blueprints, CSS and icons are copied unchanged next to the Rust modules.
-Rust GObject types keep the C GType names (`GcalWindow`, ...), and template callbacks keep their
-C names, so templates work as they are.
-
-Build: `cargo` builds the app; `build.rs` compiles blueprints and gresources. Meson stays the
-installer (data, po, schema) and will call cargo. Build output must stay out of Nextcloud:
-use `CARGO_TARGET_DIR=$HOME/.cache/kiwi-calendar-rust/target`. Build inside the toolbox:
-`toolbox run -c fedora-toolbox-45 ...`.
-
-Meson: `meson setup <builddir>` builds the app through `rust/meson.build` (cargo via
-`rust/tools/cargo-build.sh`, config passed as `KIWI_*` variables read by `config.rs`, translated
-metainfo passed in `KIWI_METAINFO`); `meson test` runs the cargo test suite. `po/POTFILES.in` is
-generated with `python3 -I rust/tools/potfiles.py > po/POTFILES.in`, and `po/meson.build` adds
-`--keyword=gettext_noop`. Set `CARGO_TARGET_DIR` (or use a build dir outside Nextcloud) to keep
-cargo output out of the sync.
-
-Switchover (2026-12-20): the C sources (`src/`) and C tests were removed and the C build stripped
-from Meson. The C reference is commit `6a2f230` (github.com/kem-a/kiwi-calendar);
-`tools/check-port.py` compares against a C tree in `src/`, so check that commit out next to `rust/`
-to use it.
+How the C to Rust port was done and the conventions the code follows. Decisions are in
+`decisions.md`, kept C bugs and open items in `known-issues.md`, building and packaging in
+`build-and-release.md`.
 
 ## Conventions every ported file follows
 
-Files: `src/<dir>/gcal-foo-bar.c` becomes `rust/kiwi-calendar/src/<dir>/foo_bar.rs` (dashes in
+Files: the C file `src/<dir>/gcal-foo-bar.c` became `src/<dir>/foo_bar.rs` (dashes in
 directory names become underscores: `gui/event_editor`, `gui/calendar_management`), module
 `crate::<dir>::foo_bar`. `src/gcal-enums.h` becomes `src/enums.rs`. Keep the original copyright
 header as a `//` comment at the top of each file.
@@ -94,9 +65,9 @@ whole file and removing the marker.
 
 ## Tests
 
-`tests/test-foo.c` becomes `rust/kiwi-calendar/tests/foo.rs`. Call
+`tests/test-foo.c` became `tests/foo.rs`. Call
 `kiwi_calendar::testing::init()` (or `init_gtk()` for widgets) first. Run with
-`cargo test -p kiwi-calendar -- --test-threads=1`.
+`cargo test -- --test-threads=1`.
 
 Widget tests use `#[gtk::test]` (one GTK thread shared by all tests; needs the toolbox display)
 and call `kiwi_calendar::testing::init_gtk()` first. Every GUI batch adds `tests/widgets_<batch>.rs`
@@ -118,17 +89,13 @@ it sees exactly that environment. It covers startup, create/edit/remove (with ev
 choice), delete and undo, calendars, moves, import, and renders screenshots when
 `KIWI_TEST_SCREENSHOTS_DIR` is set. `KIWI_TEST_EDS_ONLY=eds::t0_isolation,eds::t5_...` runs a subset.
 
-## Checking progress
-
-`python3 -I rust/tools/check-port.py [filter]` lists, per C file, whether the Rust module is
-ported, a stub or a placeholder, whether the copyright lines were carried over, which
-translatable strings are missing, and leftover `todo!()`.
-
 ## Agent workflow
 
-Porting agents work in a private copy of `rust/` and own a fixed list of files. They do not
-edit `rust/eds`, `Cargo.toml`, `lib.rs`, `mod.rs` files, `resources.rs` or this file; they report
-missing bindings or API changes instead. Each returns its list of C functions not ported and why.
+Porting agents worked in a private copy of the Rust tree and owned a fixed list of files. They did
+not edit `eds`, `Cargo.toml`, `lib.rs`, `mod.rs` files, `resources.rs` or this file; they reported
+missing bindings or API changes instead, and listed the C functions they did not port and why. A
+checker script (removed with the C tree) compared each Rust file with its C file: copyright lines,
+translatable strings and leftover `todo!()`.
 
 ## API notes from the first wave (read before porting)
 
@@ -217,79 +184,3 @@ D-Bus callbacks; a later test iterating that context from another test thread ab
 (SIGABRT). Tests that build a clock or context push their own `glib::MainContext::new()` as thread
 default (see the test in `core/clock.rs`).
 
-## C bugs found during the port (kept for parity; the user decides)
-
-- `gcal_timer_set_default_duration` compares seconds with microseconds (`core/timer.rs`).
-- The source discoverer reports "Unknown error" with GIOChannel's `G_IO_ERROR_UNKNOWN` (3) in the
-  `G_IO_ERROR` domain, where 3 means `G_IO_ERROR_IS_DIRECTORY` (`utils/source_discoverer.rs`).
-- The weather service connects `notify::location` on a GClueLocation, which has no such property,
-  so the handler never fires (`weather/weather_service.rs`).
-
-- The search engine adds a new model to the timeline for every search and never removes it, so past
-  searches stay subscribed (`search/search_engine.rs`).
-- The search range spans minus 8 to plus 6 months because it uses `GCAL_N_WEEKDAYS` as a month count.
-
-- GUI basic widgets: the calendar combo row prepends a new GcalCalendarRow on every bind and never
-  removes it; it notifies "calendar" even when nothing matched. The meeting row puts the URL into
-  markup unescaped (`&` breaks it). The navigation button's "active" starts FALSE though its default
-  is TRUE. The overflow bin layout carries one child's grown size to the next. The drop overlay never
-  disconnects the previous drop target. The calendar list's checked state only updates on activation
-  and labels do not follow renames. The stack label asserts in `size_allocate` if the shown label is
-  wider than the computed width.
-
-- Event widget and popovers: the search button never creates its cancellable; the event popover sets
-  description and location as unescaped markup (`<`, `&` break it); quick-add at the end of a month
-  yields no end date (the event ends a day after it starts) and `bind_model` stacks notify handlers on
-  every call. The quick-add "range" property is a boxed GcalRange (C declares it G_TYPE_DATE_TIME).
-
-- Event editor part A: 12h time parsing accepts "13:15 AM" (as 13:15) and "0:30 PM" (as 12:30)
-  because an invalid hour falls through; the schedule section keeps a stray `g_print`, leaves the
-  event's GcalRecurrence stale after "No Repeat", and may assert when the repeat combo is set to
-  OTHER (unverified).
-- Calendar management and importer: the import button stays enabled with no writable calendar (then
-  asserts); the online page's Add stays sensitive after a click; the edit page keeps a stale "Calendar
-  URL" title for file sources; export ignores object-list and write errors; the UTF-32 BOM check needs
-  more than 4 bytes; `set_up_files_list` crashes in C on an empty list (Rust does not).
-- Week header: an event hidden by overflow stays hidden after the overflow goes away; `get_today_column`
-  uses `>` for `>=`; the RTL column is 7 at x = 0 and the drop highlight is not mirrored; weather is
-  collected but never drawn; weekday titles are not refreshed on "day-changed".
-- Month view row: the event gap is multiplied by the weekday index instead of the event count; the first
-  event gets spacing -2; in RTL `focus_underlying_cell` uses the right edge (picks the wrong cell); an
-  event listed twice loses its old widgets instead of returning them to the pool.
-- Week grid and agenda: the now-line check uses `days_diff > 7` (drawn in an 8th column the day after
-  the week); an event's weekday uses its own zone while y uses local time, so a UTC event near local
-  midnight at the week edges gives column -1 or 7 (C asserts in debug builds; Rust `debug_assert!`
-  aborts debug builds, release draws outside the grid; suggested fix: warn and clamp); a second press
-  without `clear_marks` asserts; a grid narrower than 7 px divides by zero; RTL upward drags give one
-  30-minute cell; the agenda only shows days to the end of the current week.
-- Month view: rows added on zoom out never get the model (the timeline calls `set_model` once), so they
-  show no events; `measure` seeds row sizes only at the always-hidden row 0; shuffling overshoots one row
-  on fast kinetic scrolls; `overflow.row` is never cleared; drop/hover cell lookup ignores `row_offset`;
-  a click on the overflow button itself starts a selection.
-- Date chooser: the day-changed handler is an empty FIXME, so "today" does not move at midnight.
-
-Deliberate differences (C behaviour was undefined or crashing): `GcalEvent::compare()` returns the
-sign of the 64-bit duration difference (C truncates it to 32 bits, which gives an inconsistent order
-that makes Rust's sort panic); the gclue `notify::active` handler
-used the pspec as `self` (Rust calls `update_location(None)`); `set_location` now holds a reference;
-`set_time_zone` without weather info no longer triggers a GWeather critical; an invalid timedate1
-zone falls back to the local zone instead of NULL. Date chooser: the month list no longer reads
-`month_item[-1]` for January, a dropped date no longer dereferences NULL `self`, and the indicator idle
-is removed in dispose.
-- `gcal_util_is_workday` tests `1 << day` while MONDAY is `1 << 0`, so by default Friday and Saturday
-  are non-workdays and Sunday is a workday (`utils/utils.rs`).
-- `gcal_util_get_alarm_trigger_minutes` negates the unsigned trigger seconds and ignores the sign
-  (-P1DT1H5M10S gives -71581283 instead of 1505).
-- `gcal_util_extract_meeting_url` passes byte offsets where `g_utf8_substring` expects characters, and
-  its Google URL search length goes negative or empty for long prefixes.
-- The recurrence dialog sets default/close response "cancel", which does not exist (it adds "close").
-- GcalManager never creates its cancellable. `add_source` loads a source twice (verified in
-  tests/eds.rs: listed twice, two monitors, events shown twice); nothing calls it, the GUI uses
-  `save_source`.
-- "Only This Event" edits do not show until the monitor reloads: EDS reports the detached instance
-  through objects-added, its id is already known, and the monitor drops it (C does the same).
-- `gcal_timezone_to_icaltimezone` falls back to UTC for zone names libical does not know; inside the
-  toolbox the local zone is `/run/host/usr/share/zoneinfo/Europe/Riga`, so timed events saved there
-  shift by the UTC offset (C does the same; may affect other containers and Flatpak).
-- `GcalContext::week_start_day()` stays `Default` until `startup()` reads the portal (weeks then start
-  on Sunday), as in C.

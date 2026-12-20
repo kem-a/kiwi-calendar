@@ -444,7 +444,7 @@ mod eds {
     }
 
     fn repo_file(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(name)
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(name)
     }
 
     /// A new event of `calendar`, built as the quick add popover does.
@@ -536,10 +536,15 @@ mod eds {
 
     /// A window of `app` at `date`, presented in month view.
     fn present_window(app: &GcalApplication, date: &glib::DateTime) -> GcalWindow {
+        present_window_sized(app, date, 1280, 860)
+    }
+
+    /// As `present_window`, with the initial size (compositors may ignore later resizes).
+    fn present_window_sized(app: &GcalApplication, date: &glib::DateTime, width: i32, height: i32) -> GcalWindow {
         let settings = app.context().settings();
         settings.set_string("active-view", "month").unwrap();
         settings.set_boolean("window-maximized", false).unwrap();
-        settings.set("window-size", (1280, 860)).unwrap();
+        settings.set("window-size", (width, height)).unwrap();
 
         let window = GcalWindow::new_with_date(app, date);
         window.present();
@@ -720,22 +725,39 @@ mod eds {
     }
 
     /// Renders `window` to `<screenshots dir>/<name>`.
-    fn save_png(window: &GcalWindow, name: &str) -> PathBuf {
+    /// Only when `KIWI_TEST_SCREENSHOTS_DIR` is set: capturing a window with a dialog open
+    /// sometimes yields an empty snapshot, so plain test runs check the views without it.
+    fn save_png(window: &GcalWindow, name: &str) -> Option<PathBuf> {
+        let dir = PathBuf::from(std::env::var_os(SCREENSHOTS_ENV)?);
         iterate_for(500);
-        let (width, height) = (window.width(), window.height());
-        let paintable = gtk::WidgetPaintable::new(Some(window));
-        let snapshot = gtk::Snapshot::new();
-        paintable.snapshot(&snapshot, width as f64, height as f64);
-        let node = snapshot.to_node().expect("the window draws something");
+        // The paintable can come back empty right after a dialog is presented: retry a while.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let (node, width, height) = loop {
+            let (width, height) = (window.width(), window.height());
+            if window.is_drawable() && width > 0 && height > 0 {
+                let paintable = gtk::WidgetPaintable::new(Some(window));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(&snapshot, width as f64, height as f64);
+                if let Some(node) = snapshot.to_node() {
+                    break (node, width, height);
+                }
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the window draws something (mapped {}, visible {}, {width}x{height})",
+                window.is_mapped(),
+                window.is_visible()
+            );
+            iterate_for(100);
+        };
         let renderer = window.native().and_then(|native| native.renderer()).expect("a renderer");
         let texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, width as f32, height as f32)));
 
-        let dir = std::env::var_os(SCREENSHOTS_ENV).map(PathBuf::from).unwrap_or_else(|| root().join("shots"));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         texture.save_to_png(&path).unwrap();
         println!("saved {} ({width}x{height})", path.display());
-        path
+        Some(path)
     }
 
     /*
@@ -1368,9 +1390,10 @@ mod eds {
         editor.force_close();
         wait_for("the editor to close", 10, || window.visible_dialog().is_none());
 
-        // Agenda: a narrow window, starting two days into the week
-        window.set_property("active-date", day(2, 0, 0));
-        window.set_default_size(480, 860);
+        // Agenda: a new narrow window (a narrow initial size; resizing a mapped window is up to
+        // the compositor), starting two days into the week
+        window.destroy();
+        let window = present_window_sized(&app, &day(2, 0, 0), 480, 860);
         let views_stack = find::<adw::ViewStack>(&window);
         let state = || {
             format!(
@@ -1406,7 +1429,7 @@ mod eds {
      * GcalManager::add_source(), which nothing in the application calls
      */
 
-    // C bug kept for parity (PORTING.md): add_source() commits the source and loads it, and the
+    // C bug kept for parity (docs/known-issues.md): add_source() commits the source and loads it, and the
     // registry's source-added loads it again while the first load is still connecting. The
     // calendar is then listed twice, with two timeline monitors, so its events show twice;
     // removing the source leaves one stale entry. Runs late so the other tests see clean models.

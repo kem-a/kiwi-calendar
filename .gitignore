@@ -1,8 +1,13 @@
-_build/
-tags*
-src/tags
-src/views/tags
-src/views/.dirstamp
+# Build artifacts
+/target/
+/build-anyimage/
+squashfs-root/
+*.[Aa]pp[Ii]mage
+*.[Aa]pp[Ii]mage.zsync
+/appimagetool
+
+# Editor and tool leftovers
+**/*~
 *.goutputstream*
 .flatpak-builder
-**/*~
+docs/

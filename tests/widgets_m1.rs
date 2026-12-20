@@ -30,7 +30,7 @@ fn init() {
     glib::log_set_always_fatal(glib::LogLevels::LEVEL_CRITICAL);
 }
 
-/// Runs `f` with a default GcalApplication, on a fresh main context (see PORTING.md).
+/// Runs `f` with a default GcalApplication, on a fresh main context (see docs/PORTING.md).
 fn with_application(f: impl FnOnce()) {
     glib::MainContext::new()
         .with_thread_default(|| {

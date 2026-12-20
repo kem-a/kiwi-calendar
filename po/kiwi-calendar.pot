@@ -1,0 +1,1620 @@
+# Kiwi Calendar translation template.
+# Copyright (C) YEAR kem-a
+# This file is distributed under the same license as the kiwi-calendar package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: kiwi-calendar 52.0.0-alpha\n"
+"Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
+"POT-Creation-Date: 2026-12-20 23:21+0200\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: data/io.github.kem_a.kiwicalendar.desktop.in.in:2
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:13
+msgid "Kiwi Calendar"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.desktop.in.in:3
+msgid "Access and manage your calendars"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.desktop.in.in:12
+msgid "Calendar;Event;Reminder;"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:6
+msgid "Window maximized"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:7
+msgid "Window maximized state"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:11
+msgid "Window size"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:12
+msgid "Window size (width and height)."
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:16
+msgid "Type of the active view"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:17
+msgid "Type of the active window view, default value is: monthly view"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:21
+msgid "Weather Service Configuration"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:22
+msgid ""
+"Whether weather reports are shown, automatic locations are used and a "
+"location-name"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:26
+msgid "Zoom level of the week grid"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:27
+msgid "The current zoom level of the week grid"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:32
+msgid "Number of week rows displayed by the Month view"
+msgstr ""
+
+#: data/io.github.kem_a.kiwicalendar.gschema.xml.in:33
+msgid "The current number of week rows displayed by the Month view"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:10
+msgid "kem-a"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:14
+msgid "Manage your schedule"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:17
+msgid ""
+"Kiwi Calendar is an elegant tool to help you plan and stay on top of your "
+"schedule for upcoming days and weeks, whether your months are filled with "
+"meetings and appointments, public events, travel logistics, or other "
+"commitments in your life."
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:22
+msgid ""
+"Easily create and manage unlimited calendars and events with Kiwi Calendar's "
+"infinite scrolling month view, week timetable, and scheduling list view."
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:26
+msgid ""
+"Kiwi Calendar builds on top of the mature Evolution Data Server to manage "
+"large quantities of events and to provide integration with other "
+"applications. You can add calendars from various online calendaring services "
+"(like NextCloud, Google Calendar, and CalDAV / WebDAV servers), enabling you "
+"to synchronize your events across multiple devices and platforms. Kiwi "
+"Calendar also supports local and offline calendaring, so you can use it "
+"anywhere and anytime while travelling."
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:34
+msgid "Kiwi Calendar is a modified version of GNOME Calendar."
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:41
+msgid "calendars"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:42
+msgid "calendaring"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:43
+msgid "events"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:44
+msgid "meetings"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:45
+msgid "appointments"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:46
+msgid "scheduling"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:47
+msgid "planning"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:48
+msgid "agenda"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:49
+msgid "reminders"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:50
+msgid "alarms"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:51
+msgid "weather"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:52
+msgid "forecasting"
+msgstr ""
+
+#: src/appdata/io.github.kem_a.kiwicalendar.metainfo.xml.in.in:59
+msgid "Google Calendar"
+msgstr ""
+
+#: src/core/event.rs:1020 src/gui/event_popover.rs:356
+msgid "%1$s – %2$s"
+msgstr ""
+
+#: src/core/event.rs:1024
+msgid "%1$s %2$s – %3$s %4$s"
+msgstr ""
+
+#: src/core/event.rs:1030
+msgid "%1$s, %2$s – %3$s"
+msgstr ""
+
+#: src/gui/application.rs:66
+msgid "Quit Kiwi Calendar"
+msgstr ""
+
+#: src/gui/application.rs:74
+msgid "Display version number"
+msgstr ""
+
+#: src/gui/application.rs:78
+msgid "Increase verbosity level. Can be used multiple times."
+msgstr ""
+
+#: src/gui/application.rs:106
+msgid "Open calendar on the passed date"
+msgstr ""
+
+#: src/gui/application.rs:114
+msgid "Open calendar showing the passed event"
+msgstr ""
+
+#: src/gui/application.rs:366
+msgid "Copyright © 2012–%d The Calendar authors"
+msgstr ""
+
+#: src/gui/application.rs:417
+msgid "translator-credits"
+msgstr ""
+
+#: src/gui/application.rs:421 src/gui/gcal-window.blp:406
+msgid "Weather"
+msgstr ""
+
+#: src/gui/calendar_management/calendar-row.blp:20
+msgid "Read-Only Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/calendar-row.blp:29
+msgid "Display Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/calendar-row.blp:39
+msgid "Edit calendar"
+msgstr ""
+
+#: src/gui/calendar_management/calendars_page.rs:287
+msgid "Calendar “%s” removed"
+msgstr ""
+
+#: src/gui/calendar_management/calendars_page.rs:293 src/gui/window.rs:403
+msgid "_Undo"
+msgstr ""
+
+#: src/gui/calendar_management/edit_calendar_page.rs:163
+msgid "Calendar URL"
+msgstr ""
+
+#: src/gui/calendar_management/edit_calendar_page.rs:176
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:43
+#: src/gui/event_editor/gcal-summary-section.blp:12
+#: src/gui/gcal-event-popover.blp:152 src/gui/importer/import_file_row.rs:148
+msgid "Location"
+msgstr ""
+
+#: src/gui/calendar_management/edit_calendar_page.rs:177
+msgid "On This Computer"
+msgstr ""
+
+#: src/gui/calendar_management/edit_calendar_page.rs:298
+msgid "Export Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-calendar-management-dialog.blp:5
+msgid "Calendar Settings"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-calendars-page.blp:5
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:65
+msgid "Calendars"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-calendars-page.blp:14
+#: src/gui/calendar_management/new_local_calendar_page.rs:72
+#: src/gui/calendar_management/new_online_calendar_page.rs:110
+msgid "Add Calendar"
+msgid_plural "Add %1$u Calendars"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/calendar_management/gcal-calendars-page.blp:18
+msgid "New Local Calendar…"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-calendars-page.blp:19
+msgid "Add Remote Calendar…"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:5
+msgid "Edit Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:19
+msgid "Account"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:27
+msgid "Open in Settings"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:54
+#: src/gui/calendar_management/gcal-new-local-calendar-page.blp:20
+msgid "Calendar Name"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:58
+#: src/gui/calendar_management/gcal-new-local-calendar-page.blp:25
+msgid "Color"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:74
+msgid "_Display Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:82
+msgid "_Export Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-edit-calendar-page.blp:89
+msgid "_Remove Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-local-calendar-page.blp:5
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:5
+msgid "New Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-local-calendar-page.blp:17
+msgid "Create a Local Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-local-calendar-page.blp:44
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:105
+#: src/gui/calendar_management/new_local_calendar_page.rs:74
+#: src/gui/calendar_management/new_online_calendar_page.rs:112
+msgctxt "button"
+msgid "Add Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:17
+msgid "Connect to an Online Calendar"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:25
+msgid ""
+"HTTPS, CalDAV, or Webcal URLs are supported. Online calendars that can only "
+"be updated by the provider will be added as read-only."
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:86
+msgid ""
+"If the calendar belongs to one of your online accounts, you can add it "
+"through the <a href=\"GOA\">online account settings</a>."
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:120
+msgid "Credentials"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:126
+msgid "User"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:130
+msgid "Password"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:140
+#: src/gui/event_editor/gcal-event-editor-dialog.blp:18
+#: src/gui/importer/gcal-import-dialog.blp:18 src/utils/utils.rs:549
+msgid "_Cancel"
+msgstr ""
+
+#: src/gui/calendar_management/gcal-new-online-calendar-page.blp:141
+msgid "_Connect"
+msgstr ""
+
+#: src/gui/calendar_management/new_online_calendar_page.rs:240
+msgid "The URL you have entered appears to be invalid."
+msgstr ""
+
+#: src/gui/calendar_management/new_online_calendar_page.rs:308
+msgid "A valid user and password are required to connect to this calendar."
+msgstr ""
+
+#: src/gui/calendar_navigation_button.rs:101
+msgid "%OB %Y"
+msgstr ""
+
+#: src/gui/common/calendar_row.rs:116
+msgid "This calendar is hidden"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:151
+msgctxt "grid sunday"
+msgid "S"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:153
+msgctxt "grid monday"
+msgid "M"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:155
+msgctxt "grid tuesday"
+msgid "T"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:157
+msgctxt "grid wednesday"
+msgid "W"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:159
+msgctxt "grid thursday"
+msgid "T"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:161
+msgctxt "grid friday"
+msgid "F"
+msgstr ""
+
+#: src/gui/common/date_chooser.rs:163
+msgctxt "grid saturday"
+msgid "S"
+msgstr ""
+
+#: src/gui/common/date_chooser_day.rs:150
+msgid "%B %e"
+msgstr ""
+
+#: src/gui/common/gcal-calendar-combo-row.blp:5 src/gui/gcal-window.blp:5
+#: src/gui/window.rs:253 src/main.rs:29
+msgid "Calendar"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:15
+#: src/gui/common/gcal-date-chooser.blp:54 src/gui/window.rs:251
+msgid "Month"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:16
+#: src/gui/common/gcal-date-chooser.blp:55 src/gui/window.rs:221
+msgid "Previous Month"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:17
+#: src/gui/common/gcal-date-chooser.blp:56 src/gui/window.rs:240
+msgid "Next Month"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:34
+msgid "Year"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:35
+msgid "Previous Year"
+msgstr ""
+
+#: src/gui/common/gcal-date-chooser.blp:36
+msgid "Next Year"
+msgstr ""
+
+#: src/gui/event_editor/alarm_row.rs:50
+msgid "%1$u day, %2$u hour, and %3$u minute before"
+msgid_plural "%1$u day, %2$u hour, and %3$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:55
+msgid "%1$u day, %2$u hours, and %3$u minute before"
+msgid_plural "%1$u day, %2$u hours, and %3$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:63
+msgid "%1$u days, %2$u hour, and %3$u minute before"
+msgid_plural "%1$u days, %2$u hour, and %3$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:68
+msgid "%1$u days, %2$u hours, and %3$u minute before"
+msgid_plural "%1$u days, %2$u hours, and %3$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:81
+msgid "%1$u day and %2$u hour before"
+msgid_plural "%1$u day and %2$u hours before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:82
+msgid "%1$u days and %2$u hour before"
+msgid_plural "%1$u days and %2$u hours before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:91
+msgid "%1$u day and %2$u minute before"
+msgid_plural "%1$u day and %2$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:92
+msgid "%1$u days and %2$u minute before"
+msgid_plural "%1$u days and %2$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:98
+msgid "%1$u day before"
+msgid_plural "%1$u days before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:106
+msgid "%1$u hour and %2$u minute before"
+msgid_plural "%1$u hour and %2$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:107
+msgid "%1$u hours and %2$u minute before"
+msgid_plural "%1$u hours and %2$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:113
+msgid "%1$u hour before"
+msgid_plural "%1$u hours before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:118
+msgid "%1$u minute before"
+msgid_plural "%1$u minutes before"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/alarm_row.rs:121
+msgid "Event start time"
+msgstr ""
+
+#: src/gui/event_editor/attendee_row.rs:109
+msgid "Delegated to: "
+msgstr ""
+
+#: src/gui/event_editor/attendee_row.rs:124
+msgid "optional"
+msgstr ""
+
+#: src/gui/event_editor/attendee_summary_row.rs:140
+msgid "%1$u accepted"
+msgid_plural "%1$u accepted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/attendee_summary_row.rs:141
+msgid "%1$u maybe"
+msgid_plural "%1$u maybe"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/attendee_summary_row.rs:142
+msgid "%1$u declined"
+msgid_plural "%1$u declined"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/attendee_summary_row.rs:146
+msgid "%1$u delegated"
+msgid_plural "%1$u delegated"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/attendee_summary_row.rs:151
+msgid "%1$u not responded"
+msgid_plural "%1$u not responded"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/event_editor/date_time_chooser.rs:57
+#: src/gui/event_editor/date_time_chooser.rs:446
+#: src/gui/event_editor/gcal-date-time-chooser.blp:73
+#: src/gui/views/week_hour_bar.rs:38
+msgid "AM"
+msgstr ""
+
+#: src/gui/event_editor/date_time_chooser.rs:58
+#: src/gui/event_editor/gcal-date-time-chooser.blp:78
+#: src/gui/views/week_hour_bar.rs:38
+msgid "PM"
+msgstr ""
+
+#: src/gui/event_editor/date_time_chooser.rs:378
+msgid "%1$s (%2$s)"
+msgstr ""
+
+#: src/gui/event_editor/event_editor_dialog.rs:233
+msgid "_Save"
+msgstr ""
+
+#: src/gui/event_editor/event_editor_dialog.rs:233
+#: src/gui/event_editor/gcal-event-editor-dialog.blp:25
+msgid "_Done"
+msgstr ""
+
+#: src/gui/event_editor/event_editor_dialog.rs:260
+msgid "New Event"
+msgstr ""
+
+#: src/gui/event_editor/event_editor_dialog.rs:262
+msgid "Event Details"
+msgstr ""
+
+#: src/gui/event_editor/event_editor_dialog.rs:264
+msgid "Edit Event"
+msgstr ""
+
+#: src/gui/event_editor/gcal-alarm-row.blp:8
+msgid "Remove Alarm"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:5
+#: src/gui/event_editor/gcal-attendees-section.blp:9
+msgid "Participants"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:16
+msgid "Accepted"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:21
+msgid "Tentative"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:26
+msgid "Declined"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:31
+msgid "Delegated"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-details-page.blp:36
+msgid "Not responded"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendee-row.blp:25
+#: src/gui/event_editor/gcal-organizer-row.blp:25
+msgid "Copy email"
+msgstr ""
+
+#: src/gui/event_editor/gcal-attendees-section.blp:15
+msgid "Resources"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-chooser-row.blp:12
+msgid "Edit Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-chooser-row.blp:33
+msgid "Edit date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:6
+msgid "Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:12
+msgid "Time"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:22
+msgid "Edit Time"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:55
+msgid ":"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:88
+#: src/gui/event_editor/gcal-date-time-chooser.blp:97
+msgid "Change Timezone"
+msgstr ""
+
+#: src/gui/event_editor/gcal-date-time-chooser.blp:106
+msgid "Edit time"
+msgstr ""
+
+#: src/gui/event_editor/gcal-event-editor-dialog.blp:36
+msgid "This event is in a read-only calendar. It cannot be edited or deleted."
+msgstr ""
+
+#: src/gui/event_editor/gcal-event-editor-dialog.blp:60
+msgid "Reminders"
+msgstr ""
+
+#: src/gui/event_editor/gcal-event-editor-dialog.blp:72
+msgid "_Delete Event"
+msgstr ""
+
+#: src/gui/event_editor/gcal-notes-section.blp:9
+msgid "Notes"
+msgstr ""
+
+#: src/gui/event_editor/gcal-organizer-row.blp:5
+msgid "Organizer"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:14
+msgid "Add Reminder"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:36
+msgid "Event start"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:41
+msgid "5 Minutes"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:46
+msgid "10 Minutes"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:51
+msgid "15 Minutes"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:56
+msgid "30 Minutes"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:61
+msgid "1 Hour"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:66
+msgid "1 Day"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:71
+msgid "2 Days"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:76
+msgid "3 Days"
+msgstr ""
+
+#: src/gui/event_editor/gcal-reminders-section.blp:81
+msgid "1 Week"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:16
+msgid "_All Day"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:24
+#: src/gui/event_editor/gcal-schedule-section.blp:47
+msgid "Start Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:30
+#: src/gui/event_editor/gcal-schedule-section.blp:54
+msgid "End Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:38
+msgid "_Time Slot"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:48
+msgid "Start Time"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:55
+msgid "End Time"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:68
+msgid "Repeat"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:73
+msgid "No Repeat"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:74
+msgid "Daily"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:75
+msgid "Monday – Friday"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:76
+msgid "Weekly"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:77
+msgid "Monthly"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:78
+msgid "Yearly"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:86
+msgid "End Repeat"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:91
+msgid "Forever"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:92
+#: src/gui/event_editor/gcal-schedule-section.blp:101
+msgid "Number of Occurrences"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:93
+msgid "Until Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-schedule-section.blp:109
+msgid "End Repeat Date"
+msgstr ""
+
+#: src/gui/event_editor/gcal-summary-section.blp:6
+#: src/gui/gcal-quick-add-popover.blp:44
+#: src/gui/importer/import_file_row.rs:147
+msgid "Title"
+msgstr ""
+
+#: src/gui/event_editor/gcal-time-zone-dialog.blp:5
+msgid "Select Timezone"
+msgstr ""
+
+#: src/gui/event_editor/gcal-time-zone-dialog.blp:16
+msgid "Search Locations"
+msgstr ""
+
+#: src/gui/event_editor/gcal-time-zone-dialog.blp:29
+msgid "Search for a Timezone"
+msgstr ""
+
+#: src/gui/event_editor/time_zone_dialog.rs:148
+msgid "%1$s, %2$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:39 src/gui/quick_add_popover.rs:60
+msgid "January"
+msgstr ""
+
+#: src/gui/event_popover.rs:40 src/gui/quick_add_popover.rs:61
+msgid "February"
+msgstr ""
+
+#: src/gui/event_popover.rs:41 src/gui/quick_add_popover.rs:62
+msgid "March"
+msgstr ""
+
+#: src/gui/event_popover.rs:42 src/gui/quick_add_popover.rs:63
+msgid "April"
+msgstr ""
+
+#: src/gui/event_popover.rs:43 src/gui/quick_add_popover.rs:64
+msgid "May"
+msgstr ""
+
+#: src/gui/event_popover.rs:44 src/gui/quick_add_popover.rs:65
+msgid "June"
+msgstr ""
+
+#: src/gui/event_popover.rs:45 src/gui/quick_add_popover.rs:66
+msgid "July"
+msgstr ""
+
+#: src/gui/event_popover.rs:46 src/gui/quick_add_popover.rs:67
+msgid "August"
+msgstr ""
+
+#: src/gui/event_popover.rs:47 src/gui/quick_add_popover.rs:68
+msgid "September"
+msgstr ""
+
+#: src/gui/event_popover.rs:48 src/gui/quick_add_popover.rs:69
+msgid "October"
+msgstr ""
+
+#: src/gui/event_popover.rs:49 src/gui/quick_add_popover.rs:70
+msgid "November"
+msgstr ""
+
+#: src/gui/event_popover.rs:50 src/gui/quick_add_popover.rs:71
+msgid "December"
+msgstr ""
+
+#: src/gui/event_popover.rs:101
+msgid "Today %s"
+msgstr ""
+
+#: src/gui/event_popover.rs:103
+msgid "Tomorrow %s"
+msgstr ""
+
+#: src/gui/event_popover.rs:105
+msgid "Yesterday %s"
+msgstr ""
+
+#: src/gui/event_popover.rs:110
+msgid "%1$s %2$d, %3$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:116
+msgid "%1$s %2$d, %3$d, %4$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:121 src/gui/event_popover.rs:185
+#: src/gui/views/agenda_view.rs:52
+msgid "Today"
+msgstr ""
+
+#: src/gui/event_popover.rs:123 src/gui/event_popover.rs:187
+#: src/gui/views/agenda_view.rs:54 src/gui/window.rs:241
+msgid "Tomorrow"
+msgstr ""
+
+#: src/gui/event_popover.rs:125 src/gui/event_popover.rs:189
+#: src/gui/views/agenda_view.rs:56 src/gui/window.rs:222
+msgid "Yesterday"
+msgstr ""
+
+#: src/gui/event_popover.rs:130 src/gui/event_popover.rs:194
+msgid "%1$s %2$d"
+msgstr ""
+
+#: src/gui/event_popover.rs:135 src/gui/event_popover.rs:200
+msgid "%1$s %2$d, %3$d"
+msgstr ""
+
+#: src/gui/event_popover.rs:150
+msgid "Today, %1$s – %2$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:154
+msgid "Tomorrow, %1$s – %2$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:158
+msgid "Yesterday, %1$s – %2$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:164
+msgid "%1$s %2$d, %3$s – %4$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:174
+msgid "%1$s %2$d, %3$d, %4$s – %5$s"
+msgstr ""
+
+#: src/gui/event_popover.rs:273 src/gui/gcal-event-popover.blp:77
+msgid "Export Event"
+msgstr ""
+
+#: src/gui/event_popover.rs:320
+msgid "View Additional Details"
+msgstr ""
+
+#: src/gui/event_popover.rs:323
+msgid "Edit Additional Details"
+msgstr ""
+
+#: src/gui/event_widget.rs:407
+msgid ""
+"\n"
+"\n"
+"On %s"
+msgstr ""
+
+#: src/gui/event_widget.rs:417 src/gui/event_widget.rs:422
+msgid ""
+"\n"
+"\n"
+"At %s"
+msgstr ""
+
+#: src/gui/event_widget.rs:468
+msgid "%a %B %d"
+msgstr ""
+
+#: src/gui/gcal-calendar-navigation-button.blp:13
+msgid "_Choose Date"
+msgstr ""
+
+#: src/gui/gcal-calendar-navigation-button.blp:16
+msgid "Choose a Date"
+msgstr ""
+
+#: src/gui/gcal-event-popover.blp:59
+msgid ""
+"<b>This event is part of a read-only calendar</b>\n"
+"    You cannot delete or change this event."
+msgstr ""
+
+#: src/gui/gcal-event-popover.blp:104
+msgid "No event notes"
+msgstr ""
+
+#: src/gui/gcal-event-popover.blp:170
+msgid "Open Location"
+msgstr ""
+
+#: src/gui/gcal-meeting-row.blp:34
+msgid "_Join"
+msgstr ""
+
+#: src/gui/gcal-quick-add-popover.blp:86
+msgid "_Edit Details"
+msgstr ""
+
+#: src/gui/gcal-quick-add-popover.blp:98
+msgid "_Save Event"
+msgstr ""
+
+#: src/gui/gcal-search-button.blp:26
+msgid "Search Events"
+msgstr ""
+
+#: src/gui/gcal-search-button.blp:44
+msgid "Search events"
+msgstr ""
+
+#: src/gui/gcal-sync-indicator.blp:19
+msgctxt "tooltip"
+msgid "Synchronizing Remote Calendars"
+msgstr ""
+
+#: src/gui/gcal-weather-settings.blp:17
+msgid "Show Weather"
+msgstr ""
+
+#: src/gui/gcal-weather-settings.blp:31
+msgid "Automatic Location"
+msgstr ""
+
+#: src/gui/gcal-weather-settings.blp:40
+msgid "Search locations"
+msgstr ""
+
+#: src/gui/gcal-window.blp:146
+msgid "Drop Event Files to Import"
+msgstr ""
+
+#: src/gui/gcal-window.blp:198
+msgid "Toggle Sidebar"
+msgstr ""
+
+#: src/gui/gcal-window.blp:223
+msgid "Main Menu"
+msgstr ""
+
+#: src/gui/gcal-window.blp:229
+msgctxt "tooltip"
+msgid "Search"
+msgstr ""
+
+#: src/gui/gcal-window.blp:244
+msgid "_Month"
+msgstr ""
+
+#: src/gui/gcal-window.blp:258
+msgid "_Week"
+msgstr ""
+
+#: src/gui/gcal-window.blp:271
+msgid "_Agenda"
+msgstr ""
+
+#: src/gui/gcal-window.blp:306
+msgid "_Today"
+msgstr ""
+
+#: src/gui/gcal-window.blp:310
+msgid "Go to Today"
+msgstr ""
+
+#: src/gui/gcal-window.blp:326
+msgctxt "tooltip"
+msgid "Add Event"
+msgstr ""
+
+#: src/gui/gcal-window.blp:332
+msgid "Manage Calendars"
+msgstr ""
+
+#: src/gui/gcal-window.blp:394
+msgid "_Synchronize Calendars"
+msgstr ""
+
+#: src/gui/gcal-window.blp:401
+msgid "_Date & Time Settings…"
+msgstr ""
+
+#: src/gui/gcal-window.blp:416
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+#: src/gui/gcal-window.blp:421
+msgid "_About Calendar"
+msgstr ""
+
+#: src/gui/importer/gcal-import-dialog.blp:5
+msgid "Import Files…"
+msgstr ""
+
+#: src/gui/importer/gcal-import-dialog.blp:25
+msgid "_Import"
+msgstr ""
+
+#: src/gui/importer/gcal-import-dialog.blp:51
+msgid "C_alendar"
+msgstr ""
+
+#: src/gui/importer/import_dialog.rs:184
+msgid "Import %d event"
+msgid_plural "Import %d events"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/importer/import_file_row.rs:149
+msgid "Starts"
+msgstr ""
+
+#: src/gui/importer/import_file_row.rs:150
+msgid "Ends"
+msgstr ""
+
+#: src/gui/importer/import_file_row.rs:151
+msgid "Description"
+msgstr ""
+
+#: src/gui/importer/importer.rs:32
+msgid "No error"
+msgstr ""
+
+#: src/gui/importer/importer.rs:34
+msgid "Bad argument to function"
+msgstr ""
+
+#: src/gui/importer/importer.rs:37
+msgid "Failed to allocate a new object in memory"
+msgstr ""
+
+#: src/gui/importer/importer.rs:40
+msgid "File is malformed, invalid, or corrupted"
+msgstr ""
+
+#: src/gui/importer/importer.rs:42
+msgid "Failed to parse the calendar contents"
+msgstr ""
+
+#: src/gui/importer/importer.rs:44
+msgid "Failed to read file"
+msgstr ""
+
+#: src/gui/importer/importer.rs:47
+msgid "Internal error"
+msgstr ""
+
+#: src/gui/importer/importer.rs:83
+msgid "File is not an iCalendar (.ics) file"
+msgstr ""
+
+#: src/gui/meeting_row.rs:141
+msgid "Unknown Service"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:40
+msgid "from next Monday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:41
+msgid "from next Tuesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:42
+msgid "from next Wednesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:43
+msgid "from next Thursday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:44
+msgid "from next Friday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:45
+msgid "from next Saturday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:46
+msgid "from next Sunday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:50
+msgid "to next Monday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:51
+msgid "to next Tuesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:52
+msgid "to next Wednesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:53
+msgid "to next Thursday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:54
+msgid "to next Friday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:55
+msgid "to next Saturday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:56
+msgid "to next Sunday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:75
+msgid "New Event next Monday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:76
+msgid "New Event next Tuesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:77
+msgid "New Event next Wednesday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:78
+msgid "New Event next Thursday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:79
+msgid "New Event next Friday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:80
+msgid "New Event next Saturday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:81
+msgid "New Event next Sunday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:86
+msgid "New Event on January %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:87
+msgid "New Event on February %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:88
+msgid "New Event on March %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:89
+msgid "New Event on April %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:90
+msgid "New Event on May %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:91
+msgid "New Event on June %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:92
+msgid "New Event on July %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:93
+msgid "New Event on August %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:94
+msgid "New Event on September %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:95
+msgid "New Event on October %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:96
+msgid "New Event on November %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:97
+msgid "New Event on December %d"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:120
+msgid "from Today"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:122
+msgid "from Tomorrow"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:124
+msgid "from Yesterday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:133
+msgid "from %1$s %2$s"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:141
+msgid "to Today"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:143
+msgid "to Tomorrow"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:145
+msgid "to Yesterday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:153
+msgid "to %1$s %2$s"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:157
+msgid "New Event %1$s %2$s"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:164
+msgid "New Event Today"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:166
+msgid "New Event Tomorrow"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:168
+msgid "New Event Yesterday"
+msgstr ""
+
+#: src/gui/quick_add_popover.rs:439
+msgid "%1$s, %2$s – %3$s"
+msgstr ""
+
+#: src/gui/search_button.rs:257
+msgid "No results found"
+msgstr ""
+
+#: src/gui/search_button.rs:259
+msgid "One result found"
+msgid_plural "%u results found"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/shortcuts-dialog.blp:6
+msgctxt "shortcut dialog"
+msgid "General"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:9
+msgctxt "shortcut dialog"
+msgid "Open Main Menu"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:14
+msgctxt "shortcut dialog"
+msgid "Toggle Sidebar"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:19
+msgctxt "shortcut dialog"
+msgid "New Event"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:24
+msgctxt "shortcut dialog"
+msgid "Manage Calendars"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:29
+msgctxt "shortcut dialog"
+msgid "Synchronize Calendars"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:34
+msgctxt "shortcut dialog"
+msgid "Close Window"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:39
+msgctxt "shortcut dialog"
+msgid "Search"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:44
+msgctxt "shortcut dialog"
+msgid "Show Help"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:49
+msgctxt "shortcut dialog"
+msgid "Shortcuts"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:55
+msgctxt "shortcut dialog"
+msgid "Navigation"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:58
+msgctxt "shortcut dialog"
+msgid "Go Back"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:63
+msgctxt "shortcut dialog"
+msgid "Go Forward"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:68
+msgctxt "shortcut dialog"
+msgid "Show Today"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:73
+msgctxt "shortcut dialog"
+msgid "Next View"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:78
+msgctxt "shortcut dialog"
+msgid "Previous View"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:83
+msgctxt "shortcut dialog"
+msgid "Zoom In"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:88
+msgctxt "shortcut dialog"
+msgid "Zoom Out"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:94
+msgctxt "shortcut dialog"
+msgid "View"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:97
+msgctxt "shortcut dialog"
+msgid "Month View"
+msgstr ""
+
+#: src/gui/shortcuts-dialog.blp:102
+msgctxt "shortcut dialog"
+msgid "Week View"
+msgstr ""
+
+#: src/gui/views/agenda_view.rs:62
+msgid "%A %B %d"
+msgstr ""
+
+#: src/gui/views/gcal-month-cell.blp:78
+msgid "All Events"
+msgstr ""
+
+#: src/gui/views/gcal-month-popover.blp:58
+msgid "New Event…"
+msgstr ""
+
+#: src/gui/views/month_cell.rs:363
+msgid "%e %B %Y"
+msgstr ""
+
+#: src/gui/views/week_header.rs:457
+msgid "Other event"
+msgid_plural "Other %d events"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/views/week_view.rs:141
+msgid "Hide Additional Events"
+msgstr ""
+
+#: src/gui/views/week_view.rs:141
+msgid "Show Additional Events"
+msgstr ""
+
+#: src/gui/window.rs:220
+msgid "Previous Week"
+msgstr ""
+
+#: src/gui/window.rs:239
+msgid "Next Week"
+msgstr ""
+
+#: src/gui/window.rs:250
+msgid "Week"
+msgstr ""
+
+#: src/gui/window.rs:252
+msgid "Agenda"
+msgstr ""
+
+#: src/gui/window.rs:398
+msgid "Another event deleted"
+msgstr ""
+
+#: src/gui/window.rs:400
+msgid "Event deleted"
+msgstr ""
+
+#: src/gui/window.rs:759
+msgid "Could not import “%s”: Not an ICS file"
+msgstr ""
+
+#: src/gui/window.rs:761
+msgid "Could not import some files: Not ICS files"
+msgstr ""
+
+#: src/search/search_hit_event.rs:131
+msgid "%s • Recurring"
+msgstr ""
+
+#: src/search/search_hit_event.rs:133
+msgid "Recurring"
+msgstr ""
+
+#: src/utils/utils.rs:545
+msgid "Modify Multiple Events?"
+msgstr ""
+
+#: src/utils/utils.rs:546
+msgid ""
+"The event you are trying to modify is recurring. The changes you have "
+"selected should be applied to:"
+msgstr ""
+
+#: src/utils/utils.rs:549
+msgid "_Only This Event"
+msgstr ""
+
+#: src/utils/utils.rs:557
+msgid "_Subsequent Events"
+msgstr ""
+
+#: src/utils/utils.rs:561
+msgid "_All Events"
+msgstr ""
+
+#: src/utils/utils.rs:595
+msgid "BlueJeans"
+msgstr ""
+
+#: src/utils/utils.rs:596 src/utils/utils.rs:597
+msgid "BigBlueButton"
+msgstr ""
+
+#: src/utils/utils.rs:598
+msgid "Google Meet"
+msgstr ""
+
+#: src/utils/utils.rs:599 src/utils/utils.rs:600
+msgid "Jitsi"
+msgstr ""
+
+#: src/utils/utils.rs:601
+msgid "Uber Conference"
+msgstr ""
+
+#: src/utils/utils.rs:602
+msgid "GNOME Meet"
+msgstr ""
+
+#: src/utils/utils.rs:603
+msgid "Microsoft Teams"
+msgstr ""
+
+#: src/utils/utils.rs:604
+msgid "Whereby"
+msgstr ""
+
+#: src/utils/utils.rs:605
+msgid "Webex"
+msgstr ""
+
+#: src/utils/utils.rs:606
+msgid "Zoom"
+msgstr ""
+
+#: src/utils/utils.rs:608
+msgid "View Map"
+msgstr ""
+
+#: src/utils/utils.rs:609
+msgid "OpenStreetMap"
+msgstr ""
+
+#: src/utils/utils.rs:610 src/utils/utils.rs:611
+msgid "Google Maps"
+msgstr ""
+
+#: src/utils/utils.rs:612
+msgid "Bing Maps"
+msgstr ""

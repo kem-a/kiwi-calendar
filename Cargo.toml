@@ -1,0 +1,50 @@
+[package]
+name = "kiwi-calendar"
+version = "52.0.0-alpha"
+edition.workspace = true
+license.workspace = true
+description = "Manage your schedule (a fork of GNOME Calendar)"
+repository = "https://github.com/kem-a/kiwi-calendar"
+publish = false
+
+[dependencies]
+glib.workspace = true
+gio.workspace = true
+gtk.workspace = true
+adw.workspace = true
+gweather.workspace = true
+eds.workspace = true
+soup = { package = "soup3", version = "0.9" }
+gettext-rs = { version = "0.7", features = ["gettext-system"] }
+libc = "0.2"
+unicode-bidi = "0.3"
+
+[build-dependencies]
+glib-build-tools = "0.22"
+
+[workspace]
+resolver = "3"
+members = ["eds"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+glib = { version = "0.22", features = ["v2_80"] }
+gio = { version = "0.22", features = ["v2_80"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+gweather = { package = "libgweather", version = "4.8" }
+eds = { path = "eds" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

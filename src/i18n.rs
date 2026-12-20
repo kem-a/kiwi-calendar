@@ -8,11 +8,21 @@ pub const fn gettext_noop(s: &str) -> &str {
 }
 
 pub fn init() {
-    use crate::config::{GETTEXT_PACKAGE, PACKAGE_LOCALE_DIR};
+    use crate::config::GETTEXT_PACKAGE;
     let _ = gettextrs::setlocale(gettextrs::LocaleCategory::LcAll, "");
-    let _ = gettextrs::bindtextdomain(GETTEXT_PACKAGE, PACKAGE_LOCALE_DIR);
+    let _ = gettextrs::bindtextdomain(GETTEXT_PACKAGE, locale_dir());
     let _ = gettextrs::bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     let _ = gettextrs::textdomain(GETTEXT_PACKAGE);
+}
+
+/// Translations next to the binary (`<prefix>/bin/../share/locale`, or `target/share/locale`
+/// written by `make` for the build tree), else the configured directory.
+fn locale_dir() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|bin| bin.join("../share/locale")))
+        .filter(|dir| dir.is_dir())
+        .unwrap_or_else(|| crate::config::PACKAGE_LOCALE_DIR.into())
 }
 
 /// Formats a C printf-style translated template (`%s`, `%d`, `%u`, `%i`, `%ld`, `%.1f`,

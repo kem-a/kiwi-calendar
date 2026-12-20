@@ -1,7 +1,7 @@
 // Checks that generated bindings parse, copy and free libical/EDS objects correctly.
 use eds::*;
 
-const ICS: &str = include_str!("../../../tests/calendar.ics");
+const ICS: &str = include_str!("../../tests/calendar.ics");
 
 #[test]
 fn parse_calendar_and_events() {

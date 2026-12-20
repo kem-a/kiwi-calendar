@@ -22,7 +22,8 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=data");
-    println!("cargo:rerun-if-changed=../../data/{APP_ID}.gschema.xml.in");
+    println!("cargo:rerun-if-changed=data/{APP_ID}.gschema.xml.in");
+    println!("cargo:rerun-if-changed=data/{APP_ID}.enums.xml");
 
     // Blueprints: one batch per directory, output mirrors the source tree.
     let mut blps = Vec::new();
@@ -45,7 +46,7 @@ fn main() {
         assert!(status.success(), "blueprint-compiler failed in {}", dir.display());
     }
 
-    // Metainfo for the about dialog: Meson passes the translated file in KIWI_METAINFO;
+    // Metainfo for the about dialog: `make` passes the translated file in KIWI_METAINFO;
     // plain cargo builds use the untranslated template.
     println!("cargo:rerun-if-env-changed=KIWI_METAINFO");
     let appdata = out.join("appdata");
@@ -80,7 +81,7 @@ fn main() {
     // GSettings schema for running from the build tree.
     let schemas = out.join("schemas");
     fs::create_dir_all(&schemas).unwrap();
-    let schema = fs::read_to_string(manifest.join(format!("../../data/{APP_ID}.gschema.xml.in")))
+    let schema = fs::read_to_string(manifest.join(format!("data/{APP_ID}.gschema.xml.in")))
         .unwrap()
         .replace("@GETTEXT_PACKAGE@", "kiwi-calendar");
     fs::write(schemas.join(format!("{APP_ID}.gschema.xml")), schema).unwrap();

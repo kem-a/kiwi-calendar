@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Generates rust/eds/src/ffi.rs and rust/eds/src/auto.rs from the system GIR files,
+# Generates eds/src/ffi.rs and eds/src/auto.rs from the system GIR files,
 # limited to the symbols listed in symbols.txt (plus the types they need).
 # Usage (inside the toolbox): python3 -I gen.py /usr/share/gir-1.0 <eds crate dir>
 import sys, os, re

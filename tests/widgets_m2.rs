@@ -37,7 +37,7 @@ fn init() {
 }
 
 /// Runs `f` with a default `GcalApplication`, on a context of its own (see "Testing trap"
-/// in PORTING.md). The application is never registered, so its context does not start up and
+/// in docs/PORTING.md). The application is never registered, so its context does not start up and
 /// needs no evolution-data-server.
 fn with_application(f: impl FnOnce()) {
     glib::MainContext::new()

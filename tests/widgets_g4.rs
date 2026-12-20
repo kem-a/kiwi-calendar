@@ -145,7 +145,7 @@ mod test_dialog {
 
 use test_dialog::TestDialog;
 
-/// Runs `f` with a default GcalApplication, on a fresh main context (see PORTING.md).
+/// Runs `f` with a default GcalApplication, on a fresh main context (see docs/PORTING.md).
 fn with_application(f: impl FnOnce()) {
     glib::MainContext::new()
         .with_thread_default(|| {

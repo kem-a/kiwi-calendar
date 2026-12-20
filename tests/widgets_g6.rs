@@ -45,7 +45,7 @@ fn init() {
 }
 
 /// Runs `f` with a default `GcalApplication`, on a context of its own (see "Testing trap"
-/// in PORTING.md).
+/// in docs/PORTING.md).
 fn with_application(f: impl FnOnce()) {
     glib::MainContext::new()
         .with_thread_default(|| {
@@ -291,7 +291,7 @@ fn alarm_row_alarm_and_signals() {
 fn alarm_trigger_minutes_seconds_bug() {
     init();
 
-    // C bug kept for parity (PORTING.md): non-zero seconds break the trigger minutes, so such an
+    // C bug kept for parity (docs/known-issues.md): non-zero seconds break the trigger minutes, so such an
     // alarm matches no reminder button.
     let (event, alarm) = alarm_for_trigger("-P1DT1H5M10S");
     assert_eq!(gcal_util_get_alarm_trigger_minutes(&event, &alarm), -71581283);
