@@ -320,6 +320,19 @@ mod private_bus {
         find::<GcalSyncIndicator>(&window);
         find::<GcalDropOverlay>(&window);
 
+        // The header bar holds the add event button and the view switcher, the top toolbar the rest
+        let header_bar = action_button(&window, "win.new-event")
+            .ancestor(adw::HeaderBar::static_type())
+            .expect("the add event button in a header bar");
+        find::<adw::ViewSwitcher>(&header_bar);
+        let action_bar = find::<gtk::ActionBar>(&window);
+        assert!(std::iter::successors(action_bar.parent(), |w| w.parent()).any(|w| w.has_css_class("top-bar")),
+            "the toolbar is a top bar");
+        find::<GcalCalendarNavigationButton>(&action_bar);
+        for action in ["win.show-calendars", "win.today", "win.previous-date", "win.next-date"] {
+            assert!(action_button(&window, action).is_ancestor(&action_bar), "{action} in the toolbar");
+        }
+
         // The quick add popover is a child of the window
         let quick_add_popover = find::<GcalQuickAddPopover>(&window);
         assert_eq!(quick_add_popover.parent().as_ref(), Some(window.upcast_ref::<gtk::Widget>()));
@@ -705,6 +718,7 @@ mod private_bus {
         assert_eq!(views_stack.visible_child_name().as_deref(), Some("agenda"));
         assert_eq!(settings.string("active-view"), "agenda");
         assert!(split_view.is_collapsed() && !split_view.shows_sidebar());
+        assert!(!find::<GcalCalendarNavigationButton>(&window).is_visible());
 
         // Wide again: back to a month or week, with the sidebar
         window.set_default_size(1300, 800);

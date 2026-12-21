@@ -210,11 +210,20 @@ template $GcalWindow: Adw.ApplicationWindow {
             }
 
             [start]
+            Button {
+              icon-name: "list-add-symbolic";
+              action-name: "win.new-event";
+              tooltip-text: C_("tooltip", "Add Event");
+            }
+
+            [start]
             $GcalSyncIndicator sync_indicator {}
 
-            title-widget: $GcalCalendarNavigationButton navigation_button_title {
-              active-date: bind template.active-date bidirectional;
-              active: bind split_view.show-sidebar inverted;
+            title-widget: Adw.Bin view_switcher_bin {
+              child: Adw.ViewSwitcher view_switcher_wide {
+                stack: views_stack;
+                policy: wide;
+              };
             };
 
             [end]
@@ -283,23 +292,36 @@ template $GcalWindow: Adw.ApplicationWindow {
             }
           };
 
-          [bottom]
+          [top]
           ActionBar {
             [start]
-            Button previous_date_button {
-              icon-name: bind $get_previous_date_icon(views_stack.visible-child);
-              tooltip-text: bind $get_previous_date_tooltip(views_stack.visible-child-name);
-              action-name: "win.previous-date";
+            Button {
+              icon-name: "x-office-calendar-symbolic";
+              tooltip-text: _("Manage Calendars");
+              action-name: "win.show-calendars";
             }
 
             [start]
+            $GcalCalendarNavigationButton navigation_button_title {
+              active-date: bind template.active-date bidirectional;
+              active: bind split_view.show-sidebar inverted;
+            }
+
+            [end]
             Button next_date_button {
               icon-name: bind $get_next_date_icon(views_stack.visible-child);
               tooltip-text: bind $get_next_date_tooltip(views_stack.visible-child-name);
               action-name: "win.next-date";
             }
 
-            [start]
+            [end]
+            Button previous_date_button {
+              icon-name: bind $get_previous_date_icon(views_stack.visible-child);
+              tooltip-text: bind $get_previous_date_tooltip(views_stack.visible-child-name);
+              action-name: "win.previous-date";
+            }
+
+            [end]
             Button {
               action-name: "win.today";
 
@@ -310,28 +332,6 @@ template $GcalWindow: Adw.ApplicationWindow {
                 can-shrink: true;
                 tooltip-text: _("Go to Today");
               };
-            }
-
-            [center]
-            Adw.Bin view_switcher_bin {
-              child: Adw.ViewSwitcher view_switcher_wide {
-                stack: views_stack;
-                policy: wide;
-              };
-            }
-
-            [end]
-            Button {
-              icon-name: "list-add-symbolic";
-              action-name: "win.new-event";
-              tooltip-text: C_("tooltip", "Add Event");
-            }
-
-            [end]
-            Button {
-              icon-name: "x-office-calendar-symbolic";
-              tooltip-text: _("Manage Calendars");
-              action-name: "win.show-calendars";
             }
           }
         };
@@ -368,6 +368,7 @@ template $GcalWindow: Adw.ApplicationWindow {
       previous_date_button.visible: false;
       next_date_button.visible: false;
       sidebar_button.visible: false;
+      navigation_button_title.visible: false;
       header_bar.title-widget: null;
       week_page.visible: false;
       month_page.visible: false;
