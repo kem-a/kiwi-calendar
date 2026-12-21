@@ -1046,6 +1046,10 @@ pub trait ICalDurationExt: IsA<ICalDuration> + 'static {
     fn get_weeks(&self) -> c_uint {
         unsafe { ffi::i_cal_duration_get_weeks(ToGlibPtr::<*const ffi::ICalDuration>::to_glib_none(self.as_ref()).0 as _) }
     }
+    #[doc(alias = "i_cal_duration_is_neg")]
+    fn is_neg(&self) -> bool {
+        unsafe { from_glib(ffi::i_cal_duration_is_neg(ToGlibPtr::<*const ffi::ICalDuration>::to_glib_none(self.as_ref()).0 as _)) }
+    }
     #[doc(alias = "i_cal_duration_set_is_neg")]
     fn set_is_neg(&self, is_neg: bool) {
         unsafe { ffi::i_cal_duration_set_is_neg(ToGlibPtr::<*const ffi::ICalDuration>::to_glib_none(self.as_ref()).0 as _, is_neg.into_glib()) }

@@ -37,11 +37,12 @@ const EDS_TESTS: &[&str] = &[
     "eds::t4_delete_and_undo",
     "eds::t5_calendars_and_moving",
     "eds::t6_import",
+    "eds::t6_search",
     "eds::t7_summary_section_validation",
     "eds::t8_calendar_new_connects_to_the_default_calendar",
     "eds::t8_monitor_completes_on_a_visible_calendar",
     "eds::t9_screenshots",
-    "eds::ty_add_source_loads_twice",
+    "eds::ty_add_source_loads_once",
     "eds::tz_isolation_report",
 ];
 
@@ -135,11 +136,8 @@ fn isolated_eds() {
         .env("DBUS_SESSION_BUS_ADDRESS", address.as_str())
         .env("GTK_A11Y", "none")
         .env("LC_ALL", "C.UTF-8")
-        // A zone libical knows by name, and no system bus: GcalTimeZoneMonitor then keeps the
-        // local zone. In the toolbox /etc/localtime resolves to /run/host/usr/share/zoneinfo/...,
-        // an identifier gcal_timezone_to_icaltimezone() (as in C) maps to UTC, so events saved
-        // with local times would move by the UTC offset; timedate1 gives that identifier once
-        // timedated exits. Without a system bus nothing outside the test is reached either.
+        // A fixed local zone, and no system bus: GcalTimeZoneMonitor then keeps the local zone
+        // and nothing outside the test is reached.
         .env("TZ", "Europe/Riga")
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", root.join("no-system-bus").display()))
         .env("RUST_BACKTRACE", "1")
@@ -244,12 +242,14 @@ mod eds {
     use kiwi_calendar::gui::event_popover::GcalEventPopover;
     use kiwi_calendar::gui::event_widget::GcalEventWidget;
     use kiwi_calendar::gui::importer::import_dialog::GcalImportDialog;
+    use kiwi_calendar::gui::search_button::GcalSearchButton;
     use kiwi_calendar::gui::views::agenda_view::GcalAgendaView;
     use kiwi_calendar::gui::views::month_view::GcalMonthView;
     use kiwi_calendar::gui::views::view::GcalViewExt;
     use kiwi_calendar::gui::views::week_grid::GcalWeekGrid;
     use kiwi_calendar::gui::views::week_view::GcalWeekView;
     use kiwi_calendar::gui::window::GcalWindow;
+    use kiwi_calendar::search::search_hit::{GcalSearchHit, GcalSearchHitExt};
     use kiwi_calendar::utils::utils::gcal_util_build_component_from_details;
 
     use super::{EDS_BUS_ENV, EDS_ROOT_ENV, EDS_SERVICES, SCREENSHOTS_ENV};
@@ -895,9 +895,8 @@ mod eds {
 
         let window = present_window(&app, &local(2030, 3, 11, 0, 0));
 
-        // Only this event. EDS stores a detached instance and reports it with objects-added;
-        // its id is already in the monitor, which drops it (as C does), so the timeline shows
-        // the change only once the monitor's view is created again.
+        // Only this event. EDS stores a detached instance and reports it with objects-added
+        // under the id of the generated instance, which it replaces.
         let instance = subscriber.on_day("Kiwi daily", 12);
         rename_in_editor(&window, &instance, "Kiwi only this", Some("_Only This Event"));
         let (uid, rid) = component_id(&instance);
@@ -907,10 +906,10 @@ mod eds {
                 .get_object_sync(&uid, Some(&rid), gio::Cancellable::NONE)
                 .is_ok_and(|component| component.get_summary().as_deref() == Some("Kiwi only this"))
         });
-        iterate_for(1000);
-        assert_eq!(subscriber.days("Kiwi daily"), [11, 12, 13, 14, 15], "{}", subscriber.describe());
-        reload(&app, &calendar);
         wait_or("the detached instance", 30, || subscriber.days("Kiwi only this") == [12], || subscriber.describe_all());
+        assert_eq!(subscriber.days("Kiwi daily"), [11, 13, 14, 15], "{}", subscriber.describe());
+        reload(&app, &calendar);
+        wait_or("the reloaded instance", 30, || subscriber.days("Kiwi only this") == [12], || subscriber.describe_all());
         assert_eq!(subscriber.days("Kiwi daily"), [11, 13, 14, 15]);
 
         // Subsequent events
@@ -1124,6 +1123,65 @@ mod eds {
         }
         wait_for("the removal", 30, || subscriber.events().is_empty());
         window.destroy();
+        subscriber.unsubscribe(&app);
+    }
+
+    /*
+     * Search: a query typed while the previous one runs replaces its results
+     */
+
+    #[gtk::test]
+    #[ignore = "runs on a private D-Bus session bus through isolated_eds"]
+    fn t6_search() {
+        if !init() {
+            return;
+        }
+
+        let app = application();
+        let manager = app.context().manager();
+        let calendar = manager.default_calendar().unwrap();
+
+        // The search covers six months around now
+        let now = glib::DateTime::now_local().unwrap();
+        let day = |days: i32, hour: i32| {
+            let date = now.add_days(days).unwrap();
+            local(date.year(), date.month(), date.day_of_month(), hour, 0)
+        };
+        let subscriber = TestSubscriber::new(&app, &local_range(&day(0, 0), &day(4, 0)));
+        manager.create_event(&new_event(&calendar, "Kiwi apple", &day(1, 10), &day(1, 11)));
+        manager.create_event(&new_event(&calendar, "Kiwi banana", &day(2, 10), &day(2, 11)));
+        wait_for("the two events", 30, || {
+            subscriber.named("Kiwi apple").len() == 1 && subscriber.named("Kiwi banana").len() == 1
+        });
+
+        let window = present_window(&app, &now);
+        let search_button = find::<GcalSearchButton>(&window);
+        let results = || -> Vec<String> {
+            let Some(list_view) = find_all::<gtk::ListView>(&search_button).into_iter().next() else {
+                return Vec::new();
+            };
+            let model = list_view.model().unwrap();
+            (0..model.n_items())
+                .filter_map(|i| model.item(i).and_downcast::<GcalSearchHit>())
+                .map(|hit| hit.title().unwrap_or_default().to_string())
+                .collect()
+        };
+
+        // The entry waits 500 ms before it searches; the second query starts right after the first
+        window.set_search_query("Kiwi apple");
+        iterate_for(600);
+        window.set_search_query("Kiwi banana");
+        wait_or("the second query's results", 30, || results() == ["Kiwi banana"], || format!("{:?}", results()));
+        iterate_for(1000);
+        assert_eq!(results(), ["Kiwi banana"]);
+
+        window.destroy();
+        for event in subscriber.events() {
+            if event.summary().starts_with("Kiwi apple") || event.summary().starts_with("Kiwi banana") {
+                manager.remove_event(&event, GcalRecurrenceModType::All);
+            }
+        }
+        wait_for("the removal", 30, || subscriber.named("Kiwi apple").is_empty() && subscriber.named("Kiwi banana").is_empty());
         subscriber.unsubscribe(&app);
     }
 
@@ -1429,13 +1487,12 @@ mod eds {
      * GcalManager::add_source(), which nothing in the application calls
      */
 
-    // C bug kept for parity (docs/known-issues.md): add_source() commits the source and loads it, and the
-    // registry's source-added loads it again while the first load is still connecting. The
-    // calendar is then listed twice, with two timeline monitors, so its events show twice;
-    // removing the source leaves one stale entry. Runs late so the other tests see clean models.
+    // C loaded the source in add_source() and again on the registry's source-added, so the
+    // calendar was listed twice and its events showed twice. Runs late so the other tests see
+    // clean models.
     #[gtk::test]
     #[ignore = "runs on a private D-Bus session bus through isolated_eds"]
-    fn ty_add_source_loads_twice() {
+    fn ty_add_source_loads_once() {
         if !init() {
             return;
         }
@@ -1452,21 +1509,22 @@ mod eds {
         iterate_for(2000);
         let listed = || calendar_ids(&manager.calendars_model()).iter().filter(|id| **id == uid).count();
         println!("add_source: calendar-added {} times, listed {} times", calendars_added.get(), listed());
-        assert_eq!(calendars_added.get(), 2);
-        assert_eq!(listed(), 2);
+        assert_eq!(calendars_added.get(), 1);
+        assert_eq!(listed(), 1);
         let calendar = calendar_by_id(&app, &uid).unwrap();
         assert_eq!(calendar.name().as_deref(), Some("Kiwi Twice"));
 
         manager.create_event(&new_event(&calendar, "Kiwi twice", &local(2030, 6, 3, 10, 0), &local(2030, 6, 3, 11, 0)));
-        wait_for("the event", 30, || subscriber.named("Kiwi twice").len() == 2);
+        wait_for("the event", 30, || subscriber.named("Kiwi twice").len() == 1);
         iterate_for(1000);
-        assert_eq!(subscriber.named("Kiwi twice").len(), 2);
+        assert_eq!(subscriber.named("Kiwi twice").len(), 1);
 
         calendar.source().remove_sync(gio::Cancellable::NONE).unwrap();
         wait_for("the removed calendar", 30, || calendar_by_id(&app, &uid).is_none());
         iterate_for(1000);
         println!("after removal: listed {} times, events {}", listed(), subscriber.describe());
-        assert_eq!(listed(), 1);
+        assert_eq!(listed(), 0);
+        assert!(subscriber.named("Kiwi twice").is_empty());
 
         manager.disconnect(handler);
         subscriber.unsubscribe(&app);

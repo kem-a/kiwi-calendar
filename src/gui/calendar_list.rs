@@ -128,13 +128,13 @@ fn create_row_func(data: &glib::Object) -> gtk::Widget {
         .sync_create()
         .build();
 
-    // source name label
-    let name = calendar.name();
-    let label = gtk::Label::new(name.as_deref());
+    // source name label, following renames
+    let label = gtk::Label::new(None);
     label.set_xalign(0.0);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_tooltip_text(name.as_deref());
     label.set_hexpand(true);
+    calendar.bind_property("name", &label, "label").sync_create().build();
+    calendar.bind_property("name", &label, "tooltip-text").sync_create().build();
 
     let image = gtk::Image::from_icon_name("checkmark-small-symbolic");
     calendar.bind_property("visible", &image, "visible").sync_create().build();
@@ -146,6 +146,19 @@ fn create_row_func(data: &glib::Object) -> gtk::Widget {
 
     row.set_property("accessible-role", gtk::AccessibleRole::Checkbox);
     row.update_state(&[gtk::accessible::State::Checked(tristate(calendar.visible()))]);
+
+    // The checked state follows the calendar, however its visibility changes
+    calendar.connect_closure(
+        "notify::visible",
+        false,
+        glib::closure_local!(
+            #[watch]
+            row,
+            move |calendar: GcalCalendar, _: glib::ParamSpec| {
+                row.update_state(&[gtk::accessible::State::Checked(tristate(calendar.visible()))]);
+            }
+        ),
+    );
 
     // SAFETY: only read back as a GcalCalendar in row_calendar().
     unsafe { row.set_data(CALENDAR_KEY, calendar.clone()) };

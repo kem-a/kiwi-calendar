@@ -431,9 +431,19 @@ fn import_dialog_for_files() {
 
         assert!(iterate_until(|| dialog.title() == "Import 3 events"), "{}", dialog.title());
 
-        // No writable calendar: nothing is selected
+        // No writable calendar: nothing is selected, so nothing can be imported
         let combo_row = dialog_descendants::<adw::ComboRow>(&dialog).pop().unwrap();
         assert_eq!(combo_row.model().map(|model| model.n_items()), Some(0));
+        let import_button =
+            dialog_descendants::<gtk::Button>(&dialog).into_iter().find(|b| b.label().as_deref() == Some("_Import")).unwrap();
+        assert!(!import_button.is_sensitive());
+
+        // A writable calendar (the stub stands in for one in the manager's GListStore) is selected
+        let calendar = stub_calendar("Stub");
+        let manager = gcal_default_application().context().manager();
+        manager.calendars_model().downcast::<gio::ListStore>().unwrap().append(&calendar);
+        assert_eq!(combo_row.selected_item().as_ref(), Some(calendar.upcast_ref::<glib::Object>()));
+        assert!(import_button.is_sensitive());
 
         dialog.add_toast(&adw::Toast::new("Toast"));
     });
@@ -614,6 +624,23 @@ fn edit_calendar_page() {
         assert!(subtitle.starts_with("<a title=\"https://example.com"), "{subtitle}");
         assert!(subtitle.ends_with("/cal.ics</a>"), "{subtitle}");
         page.deactivate();
+
+        // A file calendar after it is titled as a location again
+        GcalCalendarManagementPageExt::activate(&page, Some(&local_calendar));
+        assert_eq!(url_row.title(), "Location");
+        assert_eq!(url_row.subtitle().as_deref(), Some(expected.as_str()));
+        page.deactivate();
+
+        // Markup characters in the file name are escaped
+        let file = dir.file("Tom & Jerry.ics", CALENDAR_ICS.as_bytes());
+        local.set_property("custom-file", &file);
+        GcalCalendarManagementPageExt::activate(&page, Some(&local_calendar));
+        let expected = format!(
+            "<a title=\"Tom &amp; Jerry.ics\" href=\"{}\">Tom &amp; Jerry.ics</a>",
+            glib::markup_escape_text(&file.uri())
+        );
+        assert_eq!(url_row.subtitle().as_deref(), Some(expected.as_str()));
+        page.deactivate();
     });
 }
 
@@ -651,6 +678,7 @@ fn new_local_calendar_page() {
         // Without a source registry, saving does nothing; the page returns to the list
         button.emit_clicked();
         assert_eq!(switches.borrow().last(), Some(&("calendars".to_owned(), None)));
+        assert!(!button.is_sensitive());
 
         page.deactivate();
         assert_eq!(entry.text(), "");
@@ -742,6 +770,7 @@ fn new_online_calendar_page_discovers_sources() {
         // Without a source registry, saving does nothing; the page returns to the list
         button.emit_clicked();
         assert_eq!(switches.borrow().last(), Some(&("calendars".to_owned(), None)));
+        assert!(!button.is_sensitive());
     });
 }
 

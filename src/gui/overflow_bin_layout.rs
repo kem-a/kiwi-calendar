@@ -124,10 +124,6 @@ mod imp {
         }
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
-            // As in C, the size grown for one child carries over to the next ones.
-            let mut width = width;
-            let mut height = height;
-
             let mut child = widget.first_child();
             while let Some(c) = child {
                 child = c.next_sibling();
@@ -135,6 +131,10 @@ mod imp {
                 if !c.should_layout() {
                     continue;
                 }
+
+                // Each child grows from the allocated size, not from the previous child's.
+                let mut width = width;
+                let mut height = height;
 
                 match c.request_mode() {
                     gtk::SizeRequestMode::HeightForWidth => {

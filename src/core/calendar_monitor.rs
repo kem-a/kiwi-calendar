@@ -284,6 +284,34 @@ impl MonitorThread {
         }
     }
 
+    /// Drops the pending events of `objects` from the initial load: the object's own event, and
+    /// for a component without a recurrence id also its expanded instances.
+    fn remove_pending_events(&self, objects: &[eds::ICalComponent]) {
+        let mut pending = self.events_to_add.borrow_mut();
+        let Some(pending) = pending.as_mut() else {
+            return;
+        };
+
+        for icomponent in objects {
+            let Some(id) = Self::new_component(icomponent).and_then(|ecomponent| ecomponent.get_id()) else {
+                continue;
+            };
+
+            let base_id = format!("{}:{}", self.calendar_id, id.get_uid().unwrap_or_default());
+
+            match id.get_rid().filter(|rid| !rid.is_empty()) {
+                Some(rid) => {
+                    let event_id = format!("{base_id}:{rid}");
+                    pending.retain(|event| event.uid() != event_id);
+                }
+                None => {
+                    let instance_prefix = format!("{base_id}:");
+                    pending.retain(|event| event.uid() != base_id && !event.uid().starts_with(&instance_prefix));
+                }
+            }
+        }
+    }
+
     fn event_from_component(&self, ecomponent: &eds::ECalComponent) -> Result<GcalEvent, glib::Error> {
         GcalEvent::new(Some(&self.calendar), ecomponent)
     }
@@ -396,16 +424,16 @@ impl MonitorThread {
         }
 
         if !events_to_add.is_empty() {
-            self.add_events_in_idle(events_to_add);
+            self.add_events_in_idle(events_to_add, true);
         }
     }
 
     fn on_client_view_objects_modified(&self, objects: &[eds::ICalComponent]) {
-        // As in C, a modification before the initial load completed drops the events
-        // gathered so far.
-        if !self.populated.get() && self.events_to_add.borrow().is_some() {
-            self.events_to_add.replace(None);
-            return;
+        // Before the initial load completed, a modified object replaces its pending events;
+        // the events the timeline has from an earlier range are updated below
+        if !self.populated.get() {
+            self.remove_pending_events(objects);
+            self.on_client_view_objects_added(objects);
         }
 
         let range = self.shared.read().unwrap().range.clone();
@@ -497,7 +525,7 @@ impl MonitorThread {
             }
 
             if !events_to_add.is_empty() {
-                self.add_events_in_idle(events_to_add);
+                self.add_events_in_idle(events_to_add, true);
             }
         }
 
@@ -550,7 +578,7 @@ impl MonitorThread {
         let events_to_add = self.events_to_add.take();
 
         if let Some(events_to_add) = events_to_add {
-            self.add_events_in_idle(events_to_add);
+            self.add_events_in_idle(events_to_add, false);
         }
 
         self.populated.set(true);
@@ -681,8 +709,10 @@ impl MonitorThread {
         });
     }
 
-    fn add_events_in_idle(&self, events: Vec<GcalEvent>) {
-        self.invoke_on_main(move |monitor| monitor.add_events_to_timeline_in_idle(events));
+    /// `replace_known` is false for the initial load, which also brings events the timeline
+    /// already has from an earlier range.
+    fn add_events_in_idle(&self, events: Vec<GcalEvent>, replace_known: bool) {
+        self.invoke_on_main(move |monitor| monitor.add_events_to_timeline_in_idle(events, replace_known));
     }
 
     fn update_events_in_idle(&self, events: Vec<GcalEvent>) {
@@ -980,10 +1010,11 @@ mod imp {
          * Callbacks
          */
 
-        pub(super) fn add_events_to_timeline_in_idle(&self, events: Vec<GcalEvent>) {
+        pub(super) fn add_events_to_timeline_in_idle(&self, events: Vec<GcalEvent>, replace_known: bool) {
             self.debug_assert_main_thread();
 
-            let mut events_to_add = Vec::new();
+            let mut events_to_add: Vec<GcalEvent> = Vec::new();
+            let mut old_events = Vec::new();
 
             {
                 let mut shared = self.shared.write().unwrap();
@@ -992,12 +1023,32 @@ mod imp {
                 for event in events {
                     let uid = event.uid().to_string();
 
-                    if !cached_events.contains_key(&uid) {
+                    let Some(cached_event) = cached_events.get_mut(&uid) else {
                         shared.event_ids.insert(uid.clone());
                         cached_events.insert(uid, event.clone());
                         events_to_add.push(event);
+                        continue;
+                    };
+
+                    // EDS reports a detached instance ("Only This Event") with objects-added
+                    // under the id of the generated instance it replaces
+                    if !replace_known {
+                        continue;
+                    }
+
+                    let old_event = std::mem::replace(cached_event, event.clone());
+                    match events_to_add.iter().position(|e| e.uid() == uid) {
+                        Some(index) => events_to_add[index] = event,
+                        None => {
+                            old_events.push(old_event);
+                            events_to_add.push(event);
+                        }
                     }
                 }
+            }
+
+            if !old_events.is_empty() {
+                self.event_list().remove_events(&old_events);
             }
 
             if !events_to_add.is_empty() {

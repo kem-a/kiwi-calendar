@@ -17,10 +17,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::RefCell;
 use std::fmt::Write;
 
 use eds::prelude::*;
-use glib::translate::from_glib;
+use glib::translate::{from_glib, ToGlibPtr};
 
 use crate::utils::utils::gcal_default_application;
 
@@ -144,13 +145,55 @@ pub fn gcal_date_time_from_icaltime(date: &eds::ICalTime) -> Option<glib::DateTi
     .ok()
 }
 
-/// Returns an `ICalTimezone` corresponding to `tz`.
-pub fn gcal_timezone_to_icaltimezone(tz: &glib::TimeZone) -> eds::ICalTimezone {
-    let tzid = tz.identifier();
+/// Whether `new` equals `old`: the same instant with the same timezone abbreviation
+/// (compared by pointer, as GLib does).
+pub fn gcal_date_time_unchanged(old: &glib::DateTime, new: &glib::DateTime) -> bool {
+    let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
+    let new_ptr: *mut glib::ffi::GDateTime = new.to_glib_none().0;
 
-    eds::ICalTimezone::get_builtin_timezone(Some(&tzid))
+    // SAFETY: both pointers are valid GDateTimes borrowed for this call.
+    old_ptr == new_ptr
+        || (old == new
+            && unsafe {
+                glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
+                    == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
+            })
+}
+
+/// `g_set_date_time()`: stores `new_date_time` in `slot` unless it is unchanged (see
+/// `gcal_date_time_unchanged`). Returns whether `slot` changed.
+pub fn gcal_set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: Option<&glib::DateTime>) -> bool {
+    let mut slot = slot.borrow_mut();
+
+    let unchanged = match (slot.as_ref(), new_date_time) {
+        (None, None) => true,
+        (Some(old), Some(new)) => gcal_date_time_unchanged(old, new),
+        _ => false,
+    };
+
+    if unchanged {
+        return false;
+    }
+
+    *slot = new_date_time.cloned();
+    true
+}
+
+/// Returns an `ICalTimezone` corresponding to `tz`, or UTC when libical does not know it.
+pub fn gcal_timezone_to_icaltimezone(tz: &glib::TimeZone) -> eds::ICalTimezone {
+    gcal_timezone_lookup_icaltimezone(tz)
         .or_else(eds::ICalTimezone::get_utc_timezone)
         .expect("libical always has a UTC timezone")
+}
+
+/// The libical builtin zone for `tz`, if any. GLib names the local zone by its tzdata path
+/// when that is not under /usr/share/zoneinfo (in containers
+/// "/run/host/usr/share/zoneinfo/Europe/Riga"), so the part after "zoneinfo/" is used.
+pub fn gcal_timezone_lookup_icaltimezone(tz: &glib::TimeZone) -> Option<eds::ICalTimezone> {
+    let tzid = tz.identifier();
+    let name = tzid.rsplit_once("zoneinfo/").map_or(tzid.as_str(), |(_, name)| name);
+
+    eds::ICalTimezone::get_builtin_timezone(Some(name))
 }
 
 /// Calculates the datetime `initial` + `minutes` without caring about daylight saving
@@ -317,8 +360,16 @@ mod tests {
         let zone = gcal_timezone_to_icaltimezone(&riga());
         assert!(zone.get_tzid().unwrap().ends_with("Europe/Riga"));
 
+        // A zone named by its tzdata path, as GLib names the local zone in containers
+        let path = glib::TimeZone::from_identifier(Some("/usr/share/zoneinfo/Europe/Riga")).unwrap();
+        assert_eq!(path.identifier(), "/usr/share/zoneinfo/Europe/Riga");
+        let zone = gcal_timezone_to_icaltimezone(&path);
+        assert!(zone.get_tzid().unwrap().ends_with("Europe/Riga"));
+
         // Offset zones have no builtin match and fall back to UTC
-        let zone = gcal_timezone_to_icaltimezone(&glib::TimeZone::from_offset(3600));
+        let offset = glib::TimeZone::from_offset(3600);
+        assert!(gcal_timezone_lookup_icaltimezone(&offset).is_none());
+        let zone = gcal_timezone_to_icaltimezone(&offset);
         assert_eq!(zone.get_tzid().unwrap(), "UTC");
     }
 

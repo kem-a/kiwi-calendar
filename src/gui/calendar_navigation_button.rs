@@ -33,7 +33,6 @@ mod imp {
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-calendar-navigation-button.ui")]
     pub struct GcalCalendarNavigationButton {
         pub(super) active_date: RefCell<Option<glib::DateTime>>,
-        // Starts FALSE as in C, although the pspec default is TRUE.
         pub(super) active: Cell<bool>,
 
         #[template_child]
@@ -56,6 +55,10 @@ mod imp {
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            // The pspec default, which the template's visible "active" page matches.
+            // SAFETY: only the private struct is touched.
+            unsafe { obj.as_ref() }.imp().active.set(true);
+
             obj.init_template();
         }
     }

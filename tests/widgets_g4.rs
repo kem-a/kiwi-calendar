@@ -631,10 +631,13 @@ fn date_time_chooser_time_entry() {
         validate_time_entry(&chooser, "14:00");
         assert_eq!(time_row(&chooser).text(), "12:00 AM");
 
-        // C parity: an hour above 12 with AM is accepted as a 24h hour.
+        // An hour above 12 or 0 is rejected: the entry is reset to the last time.
         validate_time_entry(&chooser, "13:15 AM");
-        assert_eq!((chooser.date_time().hour(), chooser.date_time().minute()), (13, 15));
-        assert_eq!(time_row(&chooser).text(), "01:15 PM");
+        assert_eq!((chooser.date_time().hour(), chooser.date_time().minute()), (0, 0));
+        assert_eq!(time_row(&chooser).text(), "12:00 AM");
+        validate_time_entry(&chooser, "0:30 PM");
+        assert_eq!((chooser.date_time().hour(), chooser.date_time().minute()), (0, 0));
+        assert_eq!(time_row(&chooser).text(), "12:00 AM");
     });
 }
 
@@ -950,6 +953,11 @@ fn schedule_section_recurrence() {
         dialog.set_event(Some(&event));
         assert!(!event.has_recurrence());
 
+        // Nothing is printed to stdout while showing the number of occurrences
+        let printed = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let p = printed.clone();
+        glib::set_print_handler(move |message| p.lock().unwrap().push(message.to_owned()));
+
         // Daily, forever
         w.repeat_combo.set_selected(1);
         let recur = event.recurrence().unwrap();
@@ -969,6 +977,9 @@ fn schedule_section_recurrence() {
         w.number_of_occurrences_row.set_value(5.0);
         assert_eq!(event.recurrence().unwrap().limit.count, 5);
 
+        glib::unset_print_handler();
+        assert!(printed.lock().unwrap().is_empty(), "{:?}", printed.lock().unwrap());
+
         // Until a date starts at the event start
         w.repeat_duration_combo.set_selected(2);
         let recur = event.recurrence().unwrap();
@@ -986,11 +997,58 @@ fn schedule_section_recurrence() {
         assert_eq!(recur.frequency, GcalRecurrenceFrequency::Weekly);
         assert_eq!(recur.limit_type, GcalRecurrenceLimitType::Until);
 
-        // No repeat removes the RRULE (the event's recurrence struct is left as it was, as in C)
+        // No repeat removes the RRULE and the event's recurrence
         w.repeat_combo.set_selected(0);
         assert!(!event.has_recurrence());
+        assert!(event.recurrence().is_none());
         assert!(!w.repeat_duration_combo.get_visible());
         assert!(!w.until_date_row.get_visible());
+
+        // So repeating as before adds the RRULE again
+        w.repeat_combo.set_selected(1);
+        w.repeat_combo.set_selected(0);
+        w.repeat_combo.set_selected(1);
+        assert!(event.has_recurrence());
+        assert_eq!(event.recurrence().unwrap().frequency, GcalRecurrenceFrequency::Daily);
+    });
+}
+
+#[gtk::test]
+fn schedule_section_other_recurrence() {
+    init();
+
+    with_application(|| {
+        let section = glib::Object::new::<GcalScheduleSection>();
+        let w = schedule_widgets(&section);
+        let dialog = TestDialog::new();
+        section.set_dialog(Some(&dialog));
+
+        // The section is reused: start from another event repeating weekly
+        let weekly = create_event(TIMED_EVENT);
+        dialog.set_event(Some(&weekly));
+        w.repeat_combo.set_selected(3);
+
+        // An hourly rule has no entry in the repeat combo. Selecting past the end keeps the
+        // old item (the selection autoselects), so nothing asserts.
+        let event = create_event(&TIMED_EVENT.replace("END:VEVENT", "RRULE:FREQ=HOURLY;COUNT=3\nEND:VEVENT"));
+        assert_eq!(event.recurrence().unwrap().frequency, GcalRecurrenceFrequency::Other);
+        dialog.set_event(Some(&event));
+
+        assert_ne!(w.repeat_combo.selected(), gtk::INVALID_LIST_POSITION);
+        assert_eq!(event.recurrence().unwrap().frequency, GcalRecurrenceFrequency::Other);
+        assert!(event.has_recurrence());
+        assert!(w.repeat_duration_combo.get_visible());
+        assert!(w.number_of_occurrences_row.get_visible());
+        assert_eq!(w.number_of_occurrences_row.value(), 3.0);
+
+        // Editing something else keeps the rule
+        w.end_chooser.set_date_time(&utc(2025, 3, 3, 12, 0));
+        assert_eq!(event.recurrence().unwrap().frequency, GcalRecurrenceFrequency::Other);
+        assert!(event.has_recurrence());
+
+        // Picking a frequency replaces it
+        w.repeat_combo.set_selected(4);
+        assert_eq!(event.recurrence().unwrap().frequency, GcalRecurrenceFrequency::Monthly);
     });
 }
 

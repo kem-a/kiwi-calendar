@@ -19,14 +19,17 @@
 
 use glib::prelude::*;
 use glib::subclass::prelude::*;
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use crate::core::calendar::GcalCalendarExt;
 use crate::core::timeline::GcalTimeline;
 use crate::search::search_model::GcalSearchModel;
-use crate::utils::utils::{GCAL_N_WEEKDAYS, gcal_default_application};
+use crate::utils::utils::gcal_default_application;
 
 const G_LOG_DOMAIN: &str = "GcalSearchEngine";
+
+/// Months searched before and after now.
+const SEARCH_RANGE_MONTHS: i32 = 6;
 
 mod imp {
     use super::*;
@@ -34,6 +37,8 @@ mod imp {
     #[derive(Default)]
     pub struct GcalSearchEngine {
         pub(super) timeline: OnceCell<GcalTimeline>,
+        /// The latest search, the only one subscribed to the timeline.
+        pub(super) last_model: RefCell<Option<GcalSearchModel>>,
     }
 
     #[glib::object_subclass]
@@ -101,11 +106,16 @@ impl GcalSearchEngine {
         let context = gcal_default_application().context();
         let timezone = context.timezone();
         let now = glib::DateTime::now(&timezone).expect("current time");
-        let range_start = now.add_months(-GCAL_N_WEEKDAYS - 1).expect("search range start");
-        let range_end = now.add_months(GCAL_N_WEEKDAYS - 1).expect("search range end");
+        let range_start = now.add_months(-SEARCH_RANGE_MONTHS).expect("search range start");
+        let range_end = now.add_months(SEARCH_RANGE_MONTHS).expect("search range end");
         let model = GcalSearchModel::new(None, &range_start, &range_end);
 
         let timeline = self.imp().timeline();
+
+        if let Some(last_model) = self.imp().last_model.replace(Some(model.clone())) {
+            timeline.remove_subscriber(&last_model);
+        }
+
         timeline.set_filter(Some(search_query));
         timeline.add_subscriber(&model);
 

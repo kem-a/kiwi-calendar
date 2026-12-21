@@ -30,11 +30,11 @@ use crate::core::timeline_subscriber::{GcalTimelineSubscriber, GcalTimelineSubsc
 use crate::enums::GcalTimestampPolicy;
 use crate::gui::common::date_chooser::GcalDateChooser;
 use crate::gui::event_widget::GcalEventWidget;
-use crate::gui::views::agenda_view_day::{set_date_time, GcalAgendaViewDay};
+use crate::gui::views::agenda_view_day::GcalAgendaViewDay;
 use crate::gui::views::agenda_view_item::GcalAgendaViewItem;
 use crate::gui::views::view::{GcalView, GcalViewExt, GcalViewImpl};
 use crate::i18n::gettext;
-use crate::utils::date_time_utils::{gcal_date_time_compare_date, gcal_date_time_get_end_of_week};
+use crate::utils::date_time_utils::{gcal_date_time_compare_date, gcal_set_date_time};
 use crate::utils::utils::GCAL_N_WEEKDAYS;
 
 /*
@@ -275,7 +275,7 @@ mod imp {
         }
 
         fn set_date(&self, date: &glib::DateTime) {
-            if !set_date_time(&self.date, Some(date)) {
+            if !gcal_set_date_time(&self.date, Some(date)) {
                 return;
             }
 
@@ -318,11 +318,15 @@ mod imp {
      */
 
     impl GcalTimelineSubscriberImpl for GcalAgendaView {
+        /// The days the view holds: `date` until the midnight after its seventh day, so
+        /// navigating by weeks skips no day.
         fn range(&self) -> GcalRange {
             let date = self.current_date();
-            let end = gcal_date_time_get_end_of_week(&date);
+            let end = glib::DateTime::new(&date.timezone(), date.year(), date.month(), date.day_of_month(), 0, 0, 0.0)
+                .and_then(|midnight| midnight.add_days(GCAL_N_WEEKDAYS))
+                .expect("date in the GDateTime range");
 
-            GcalRange::new_take(date, end, GcalRangeType::Default).expect("the date is before the end of its week")
+            GcalRange::new_take(date, end, GcalRangeType::Default).expect("the date is before its end")
         }
 
         fn set_model(&self, model: &gio::ListModel) {

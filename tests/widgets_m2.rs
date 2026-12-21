@@ -530,6 +530,150 @@ fn month_view_overflow_popover() {
         // One week on, that row moves above the page and the popover goes down
         view.set_date(&date.add_weeks(1).unwrap());
         assert_eq!(closed.get(), 1);
+
+        // Once closed, it is not closed again
+        view.set_date(&date.add_weeks(2).unwrap());
+        assert_eq!(closed.get(), 1);
+    });
+}
+
+#[gtk::test]
+fn month_view_zoom_out_rows_get_the_model() {
+    init();
+
+    with_application(|| {
+        let settings = gcal_default_application().context().settings();
+        let calendar = GcalStubCalendar::new().unwrap();
+        // Covers every row
+        let long = all_day_event(&calendar, "m2-long", "20250101", "20260101");
+        let store = gio::ListStore::new::<GcalEvent>();
+        store.append(&long);
+
+        let view = glib::Object::new::<GcalMonthView>();
+        view.set_date(&local(2025, 6, 11, 12, 0));
+        GcalTimelineSubscriberExt::set_model(&view, store.upcast_ref());
+        let window = map_in_window(&view);
+
+        // The new rows go last, then move onto the page
+        view.zoom_out();
+        iterate();
+        let rows_per_page = rows_per_page();
+        view.set_date(&view.date().add_weeks(rows_per_page as i32).unwrap());
+        view.frame_clock().expect("a realized view").emit_by_name::<()>("update", &[]);
+        measure_and_allocate(&view, 700, 600);
+
+        let shown: Vec<_> = rows(&view).into_iter().filter(|row| row.is_child_visible()).collect();
+        assert_eq!(shown.len() as u32, rows_per_page);
+        for row in shown {
+            let range = row.range().unwrap();
+            let widgets = row.children_by_uuid(GcalRecurrenceModType::ThisOnly, &long.uid());
+            assert_eq!(widgets.len(), 1, "row from {}", range.start().format("%F").unwrap());
+        }
+
+        settings.reset(N_WEEK_ROWS_KEY);
+        iterate();
+        window.destroy();
+    });
+}
+
+#[gtk::test]
+fn month_view_measure() {
+    init();
+
+    with_application(|| {
+        let view = glib::Object::new::<GcalMonthView>();
+        let header = children(&view).into_iter().find(|child| child.is::<gtk::WindowHandle>()).unwrap();
+
+        // The header plus the smallest of the rows that are laid out
+        for orientation in [gtk::Orientation::Vertical, gtk::Orientation::Horizontal] {
+            let (header_min, header_nat, _, _) = header.measure(orientation, -1);
+            let shown: Vec<_> = rows(&view).into_iter().filter(|row| row.should_layout()).collect();
+            let row_min = shown.iter().map(|row| row.measure(orientation, -1).0).min().unwrap();
+            let row_nat = shown.iter().map(|row| row.measure(orientation, -1).1).min().unwrap();
+            assert!(row_min > 0);
+
+            let expected = if orientation == gtk::Orientation::Vertical {
+                (header_min + row_min, header_nat + row_nat)
+            } else {
+                (header_min.max(row_min), header_nat.max(row_nat))
+            };
+            let (min, nat, _, _) = view.measure(orientation, -1);
+            assert_eq!((min, nat), expected, "{orientation:?}");
+        }
+    });
+}
+
+#[gtk::test]
+fn month_view_click_on_overflow_button() {
+    init();
+
+    with_application(|| {
+        let calendar = GcalStubCalendar::new().unwrap();
+        let store = gio::ListStore::new::<GcalEvent>();
+        for i in 0..10 {
+            let start = local(2025, 3, 12, 8 + i, 0);
+            store.append(&timed_event(&calendar, &format!("m2-busy-{i}"), &start, &start.add_minutes(30).unwrap()));
+        }
+
+        let view = glib::Object::new::<GcalMonthView>();
+        view.set_date(&local(2025, 3, 12, 12, 0));
+        GcalTimelineSubscriberExt::set_model(&view, store.upcast_ref());
+        let window = map_in_window(&view);
+        measure_and_allocate(&view, 700, 600);
+
+        let cell = rows(&view)
+            .iter()
+            .filter(|row| row.is_child_visible())
+            .flat_map(row_cells)
+            .find(|cell| gcal_date_time_compare_date(cell.date().as_ref(), Some(&local(2025, 3, 12, 0, 0))) == 0)
+            .unwrap();
+        assert!(cell.overflow() > 0);
+
+        // A point on the button itself, beside its label
+        let button = cell.overflow_button();
+        let rect = button.compute_bounds(&view).unwrap();
+        let (x, y) = ((rect.x() + 1.0) as f64, (rect.y() + rect.height() / 2.0) as f64);
+        assert_eq!(view.pick(x, y, gtk::PickFlags::DEFAULT).as_ref(), Some(&button));
+
+        let click = controller::<gtk::GestureClick>(&view, |_| true);
+        let motion = controller::<gtk::EventControllerMotion>(&view, |_| true);
+        click.emit_by_name::<()>("pressed", &[&1i32, &x, &y]);
+        assert_eq!(motion.propagation_phase(), gtk::PropagationPhase::None);
+        assert!(rows(&view).iter().flat_map(row_cells).all(|cell| !cell.selected()));
+
+        window.destroy();
+    });
+}
+
+#[gtk::test]
+fn month_view_drop_target_hover() {
+    init();
+
+    with_application(|| {
+        let rows_per_page = rows_per_page() as usize;
+        let view = glib::Object::new::<GcalMonthView>();
+        view.set_date(&local(2025, 3, 12, 12, 0));
+        let window = map_in_window(&view);
+
+        let drop_target = controller::<gtk::DropTarget>(&view, |_| true);
+        let dnd_widget = children(&view).last().unwrap().clone();
+        assert_eq!(dnd_widget.css_name(), "droptarget");
+
+        // The highlight covers the hovered cell
+        for (row_index, cell_index) in [(rows_per_page, 2), (2 * rows_per_page - 1, 5)] {
+            let cell = row_cells(&rows(&view)[row_index])[cell_index].clone();
+            let (x, y) = center(&view, &cell);
+            drop_target.emit_by_name::<gdk::DragAction>("enter", &[&x, &y]);
+            assert!(dnd_widget.is_visible());
+            measure_and_allocate(&view, 700, 600);
+            let expected = cell.compute_bounds(&view).unwrap();
+            let actual = dnd_widget.compute_bounds(&view).unwrap();
+            assert_eq!((actual.x(), actual.y()), (expected.x(), expected.y()), "row {row_index}");
+        }
+
+        drop_target.emit_by_name::<()>("leave", &[]);
+        assert!(!dnd_widget.is_visible());
+        window.destroy();
     });
 }
 

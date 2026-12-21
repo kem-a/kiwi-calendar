@@ -23,41 +23,12 @@ use std::cell::{OnceCell, RefCell};
 use std::sync::OnceLock;
 
 use gio::subclass::prelude::*;
-use glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 
 use crate::core::event::GcalEvent;
 use crate::core::range::{GcalRange, GcalRangeType};
 use crate::gui::views::agenda_view_item::GcalAgendaViewItem;
-
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-pub(super) fn set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: Option<&glib::DateTime>) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    let unchanged = match (slot.as_ref(), new_date_time) {
-        (None, None) => true,
-        (Some(old), Some(new)) => {
-            let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
-            let new_ptr: *mut glib::ffi::GDateTime = new.to_glib_none().0;
-
-            // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-            old_ptr == new_ptr
-                || (old == new && unsafe {
-                    glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                        == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-                })
-        }
-        _ => false,
-    };
-
-    if unchanged {
-        return false;
-    }
-
-    *slot = new_date_time.cloned();
-    true
-}
+use crate::utils::date_time_utils::gcal_set_date_time;
 
 mod imp {
     use super::*;
@@ -217,7 +188,7 @@ impl GcalAgendaViewDay {
     pub fn set_date(&self, date: Option<&glib::DateTime>) {
         let imp = self.imp();
 
-        if set_date_time(&imp.date, date) {
+        if gcal_set_date_time(&imp.date, date) {
             imp.range.replace(None);
 
             if let Some(date) = date {

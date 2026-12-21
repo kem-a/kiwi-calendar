@@ -17,7 +17,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -52,7 +52,8 @@ mod imp {
         #[template_child]
         pub(super) stack: TemplateChild<gtk::Stack>,
 
-        // No GCancellable: C never creates it, so searches are never cancelled
+        // The running search, cancelled when a newer one starts
+        pub(super) cancellable: RefCell<Option<gio::Cancellable>>,
         pub(super) max_width_chars: Cell<i32>,
     }
 
@@ -155,6 +156,10 @@ mod imp {
 
             let text = imp.entry.text();
 
+            if let Some(cancellable) = imp.cancellable.take() {
+                cancellable.cancel();
+            }
+
             if text.is_empty() {
                 glib::g_debug!(G_LOG_DOMAIN, "Search query contents have been cleared");
                 imp.set_model(None);
@@ -167,9 +172,17 @@ mod imp {
             let context = gcal_default_application().context();
             let search_engine = context.search_engine();
 
+            let cancellable = gio::Cancellable::new();
+            imp.cancellable.replace(Some(cancellable.clone()));
+            let future =
+                gio::CancellableFuture::new(async move { search_engine.search(&sexp_query).await }, cancellable);
+
             let button = button.clone();
             glib::spawn_future_local(async move {
-                let result = search_engine.search(&sexp_query).await;
+                // A cancelled search was replaced by a newer one, or cleared
+                let Ok(result) = future.await else {
+                    return;
+                };
                 button.imp().on_search_finished_cb(result.ok());
             });
         }
@@ -273,6 +286,11 @@ mod imp {
         fn dispose(&self) {
             if let Some(popover) = self.popover.try_get() {
                 popover.unparent();
+            }
+
+            // C finalize
+            if let Some(cancellable) = self.cancellable.take() {
+                cancellable.cancel();
             }
         }
     }

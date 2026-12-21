@@ -23,7 +23,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::core::event::GcalEvent;
-use crate::gui::event_editor::date_time_chooser::gcal_template_handler_id;
+use crate::utils::gui_utils::gcal_template_handler_id;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,

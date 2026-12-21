@@ -35,6 +35,7 @@ mod imp {
         pub(super) overlay: gtk::Overlay,
         pub(super) revealer: gtk::Revealer,
         pub(super) drop_target: RefCell<Option<gtk::DropTarget>>,
+        pub(super) drop_target_handler: RefCell<Option<glib::SignalHandlerId>>,
 
         pub(super) hide_timeout_id: RefCell<Option<glib::SourceId>>,
     }
@@ -154,12 +155,19 @@ glib::wrapper! {
 
 impl GcalDropOverlay {
     pub fn set_drop_target(&self, drop_target: &gtk::DropTarget) {
-        self.imp().drop_target.replace(Some(drop_target.clone()));
+        let imp = self.imp();
 
-        drop_target.connect_current_drop_notify(glib::clone!(
+        if let (Some(old_drop_target), Some(handler)) = (imp.drop_target.take(), imp.drop_target_handler.take()) {
+            old_drop_target.disconnect(handler);
+        }
+
+        imp.drop_target.replace(Some(drop_target.clone()));
+
+        let handler = drop_target.connect_current_drop_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| this.imp().on_current_drop_notify_cb()
         ));
+        imp.drop_target_handler.replace(Some(handler));
     }
 }

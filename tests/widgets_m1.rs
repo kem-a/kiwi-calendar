@@ -638,13 +638,15 @@ fn month_view_row_layout() {
         assert!(row_event_widgets(&row).iter().all(|widget| widget.is_child_visible()));
         assert!(cells.iter().all(|cell| cell.overflow() == 0));
 
-        // Lines: cell_y + header_height + (cell_y / height - 1) * EVENT_VERTICAL_GAP
+        // Lines: cell_y + header_height + cell_y / height * EVENT_VERTICAL_GAP
         let expected_y = |cell: usize, stacked: &[&GcalEventWidget], widget: &GcalEventWidget| {
             let cell_y: i32 = stacked.iter().map(|w| min_height(*w)).sum();
             let height = min_height(widget) as f64;
-            let spacing = ((cell_y as f64 / height - 1.0) * 2.0) as i32;
+            let spacing = (cell_y as f64 / height * 2.0) as i32;
             (cell_y as f64 + cells[cell].header_height() as f64 + spacing as f64) as i32
         };
+        // The first event starts right below the header
+        assert_eq!(bounds(&row, &multi[0]).1, cells[0].header_height());
         assert_eq!(bounds(&row, &multi[0]).1, expected_y(0, &[], &multi[0]));
         assert_eq!(bounds(&row, &single[0]).1, expected_y(2, &[], &single[0]));
         assert_eq!(bounds(&row, &all_day[0]).1, expected_y(3, &[], &all_day[0]));
@@ -713,24 +715,24 @@ fn month_view_row_overflow_counts() {
         let h = min_height(&widgets[0]);
         assert!(widgets.iter().all(|widget| min_height(widget) == h));
 
-        // Fix the content space at 2 event heights plus 1 pixel
+        // Fix the content space at 2 event heights, one gap and 1 pixel
         measure_and_allocate(&row, 700, 400);
         let fixed = 400 - cells[0].content_space();
-        let content = 2 * h + 1;
+        let content = 2 * h + 2 + 1;
         let height = fixed + content;
         assert!(height >= row.measure(gtk::Orientation::Vertical, 700).0);
         measure_and_allocate(&row, 700, height);
         assert_eq!(cells[0].content_space(), content);
         let overflow_height = cells[0].overflow_height();
 
-        // prepare_layout_blocks for a stack of `n` equal blocks in cell `index`
-        let expected_overflow = |content: i32, index: i32, n: i32| {
+        // prepare_layout_blocks for a stack of `n` equal blocks in a cell
+        let expected_overflow = |content: i32, n: i32| {
             let combined = content + overflow_height;
             let will_overflow = (1..=n).any(|k| k * h + (k - 1) * 2 > combined);
             let (mut content, mut combined, mut visible) = (content, combined, 0);
             for _ in 0..n {
-                // C subtracts the gap times the weekday index
-                let available = if will_overflow { content - index * 2 } else { combined };
+                // One gap per event already shown
+                let available = if will_overflow { content - visible * 2 } else { combined };
                 if available > h {
                     visible += 1;
                     content -= h;
@@ -740,23 +742,23 @@ fn month_view_row_overflow_counts() {
             (n - visible) as u32
         };
 
+        // Every weekday overflows the same way
         let overflows = || cells.iter().map(|cell| cell.overflow()).collect::<Vec<u32>>();
-        let mon = expected_overflow(content, 0, 4);
-        let thu = expected_overflow(content, 3, 4);
-        assert_eq!(overflows(), [mon, 0, 0, thu, 0, 0, 0]);
-        assert!(mon > 0 && thu > mon, "mon {mon}, thu {thu}, h {h}, overflow height {overflow_height}");
+        let mon = expected_overflow(content, 4);
+        assert_eq!(overflows(), [mon, 0, 0, mon, 0, 0, 0]);
+        assert_eq!(mon, 2, "h {h}, overflow height {overflow_height}");
         let inscription = find::<gtk::Inscription>(&cells[0]);
         assert_eq!(inscription.text().unwrap(), format!("+{mon}"));
         let visible = widgets.iter().filter(|widget| widget.is_child_visible()).count() as u32;
-        assert_eq!(visible, 8 - mon - thu);
+        assert_eq!(visible, 8 - 2 * mon);
 
         // ceiled-height takes one pixel off the content space. Like C, the setter queues
         // nothing: the month view sets it while allocating.
         row.set_ceiled_height(true);
         row.queue_allocate();
         measure_and_allocate(&row, 700, height);
-        let ceiled_mon = expected_overflow(content - 1, 0, 4);
-        assert_eq!(overflows(), [ceiled_mon, 0, 0, expected_overflow(content - 1, 3, 4), 0, 0, 0]);
+        let ceiled_mon = expected_overflow(content - 1, 4);
+        assert_eq!(overflows(), [ceiled_mon, 0, 0, ceiled_mon, 0, 0, 0]);
         assert_eq!(ceiled_mon, mon + 1);
 
         window.destroy();
@@ -912,6 +914,50 @@ fn month_view_row_focus() {
         assert_eq!(focus().as_ref(), Some(cells[2].upcast_ref::<gtk::Widget>()));
         // Up and down stay inside a single row
         assert!(!row.child_focus(gtk::DirectionType::Up));
+
+        // RTL: the underlying cell is still the event's first day
+        row.set_direction(gtk::TextDirection::Rtl);
+        measure_and_allocate(&row, 700, 1000);
+        assert!(row.focus_underlying_cell(&single));
+        assert_eq!(focus().as_ref(), Some(cells[2].upcast_ref::<gtk::Widget>()));
+        assert!(row.focus_underlying_cell(&multi));
+        assert_eq!(focus().as_ref(), Some(cells[0].upcast_ref::<gtk::Widget>()));
+
+        window.destroy();
+    });
+}
+
+#[gtk::test]
+fn month_view_row_event_listed_twice() {
+    init();
+
+    with_application(|| {
+        let pool = GcalEventWidgetPool::new();
+        let row = GcalMonthViewRow::new(&pool);
+        let event = timed_event("twice", &local(2025, 3, 5, 10, 0), &local(2025, 3, 5, 11, 0));
+        let model = store(&[&event]);
+
+        row.set_range(&week_range());
+        row.set_model(Some(model.upcast_ref()));
+        let window = map_in_window(&row);
+
+        let activated = Rc::new(Cell::new(0));
+        let a = activated.clone();
+        row.connect_event_activated(move |_, _| a.set(a.get() + 1));
+        let old = widgets_of(&row, &event).remove(0);
+
+        // The second listing replaces the blocks of the first one
+        model.append(&event);
+        run_frame(&row);
+        assert_eq!(widgets_of(&row, &event).len(), 1);
+        assert!(old.parent().is_none());
+
+        // The replaced widget went back to the pool, disconnected
+        assert_eq!(old.event(), None);
+        old.emit_by_name::<()>("activate", &[]);
+        assert_eq!(activated.get(), 0);
+        let other = timed_event("other", &local(2025, 3, 6, 10, 0), &local(2025, 3, 6, 11, 0));
+        assert_eq!(pool.take_or_create(&other), old);
 
         window.destroy();
     });

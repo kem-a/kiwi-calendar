@@ -16,19 +16,17 @@
 // with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::ptr;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use glib::gobject_ffi;
-use glib::translate::{from_glib, IntoGlib};
 
 use crate::enums::GcalTimeFormat;
 use crate::gui::event_editor::date_chooser_row::GcalDateChooserRow;
 use crate::gui::event_editor::time_zone_dialog::GcalTimeZoneDialog;
 use crate::i18n::{c_format, gettext};
 use crate::utils::date_time_utils::gcal_date_time_format_utc_offset;
+use crate::utils::gui_utils::gcal_template_handler_id;
 
 const G_LOG_DOMAIN: &str = "GcalDateTimeChooser";
 
@@ -69,55 +67,6 @@ fn get_24h_regex() -> glib::Regex {
             .get_or_init(|| compile_regex("^(?<hour>[0-9]{1,2})([\\-:./_,'a-z](?<minute>[0-9]{1,2}))?"))
             .clone()
     })
-}
-
-/// The id of the handler a template connected to `detailed_signal` on `object`: the newest one
-/// there right after `init_template()`, since GtkBuilder connects template signals last.
-///
-/// Template handlers have no id, but g_signal_handlers_block_by_func() must become a real block,
-/// not a flag checked by the handler: "notify" and "value-changed" are G_SIGNAL_NO_RECURSE, and
-/// GLib only skips a nested emission when no handler or class closure would run; otherwise it
-/// restarts the outer emission, which runs the (then unblocked) handler again.
-///
-/// Rust classes always have a "notify" class closure (glib-rs installs one), so a nested notify
-/// on a Rust object restarts the outer emission even with the handler blocked. Handlers that can
-/// re-enter that way return early when nothing changed (see `on_date_changed_cb`).
-pub(crate) fn gcal_template_handler_id(object: &impl IsA<glib::Object>, detailed_signal: &str) -> glib::SignalHandlerId {
-    let object = object.upcast_ref::<glib::Object>();
-    let (signal_id, detail) =
-        glib::subclass::SignalId::parse_name(detailed_signal, object.type_(), true).expect("a valid signal name");
-    let detail = detail.map_or(0, |quark| quark.into_glib());
-    let mask = gobject_ffi::G_SIGNAL_MATCH_ID | gobject_ffi::G_SIGNAL_MATCH_DETAIL | gobject_ffi::G_SIGNAL_MATCH_UNBLOCKED;
-    let instance = object.as_ptr();
-
-    // SAFETY: GSignal calls on a live object; every handler blocked here is unblocked again.
-    let ids = unsafe {
-        let mut ids = Vec::new();
-        loop {
-            let id = gobject_ffi::g_signal_handler_find(
-                instance,
-                mask,
-                signal_id.into_glib(),
-                detail,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-            );
-            if id == 0 {
-                break;
-            }
-            gobject_ffi::g_signal_handler_block(instance, id);
-            ids.push(id);
-        }
-        for &id in &ids {
-            gobject_ffi::g_signal_handler_unblock(instance, id);
-        }
-        ids
-    };
-
-    let id = ids.into_iter().max().expect("the template connected a handler");
-    // SAFETY: the id of a connected handler.
-    unsafe { from_glib(id) }
 }
 
 /// `g_ascii_strtoll (str, NULL, 10)` for the digit-only regex groups (empty is 0).
@@ -203,7 +152,7 @@ mod imp {
             .expect("valid date");
 
             // set_date_time() notifies "date" on the row again, which restarts the emission that
-            // called this (see gcal_template_handler_id()); the second run changes nothing.
+            // called this (see utils::gui_utils::gcal_template_handler_id()); the second run changes nothing.
             if new_date_time == date_time {
                 return;
             }
@@ -445,10 +394,9 @@ mod imp {
 
                     let am = ampm_str.to_ascii_uppercase() == gettext("AM");
 
-                    // No early return here, as in C: an invalid hour only fails below if the
-                    // resulting time does not exist.
                     if hour == 0 || hour > 12 || minute > 59 {
                         self.normalize_time_entry();
+                        return;
                     }
 
                     if hour == 12 {

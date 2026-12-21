@@ -218,6 +218,7 @@ i_cal_duration_get_hours
 i_cal_duration_get_minutes
 i_cal_duration_get_seconds
 i_cal_duration_get_weeks
+i_cal_duration_is_neg
 i_cal_duration_new_null_duration
 i_cal_duration_set_is_neg
 i_cal_duration_set_minutes

@@ -91,6 +91,6 @@
   <content_rating type="oars-1.1" />
 
   <releases>
-    <release date="2026-09-13" version="52~alpha" type="development" />
+    <release date="2026-12-21" version="52.0.0" type="stable" />
   </releases>
 </component>

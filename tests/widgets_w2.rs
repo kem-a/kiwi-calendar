@@ -28,7 +28,7 @@ use kiwi_calendar::gui::views::view::GcalViewExt;
 use kiwi_calendar::gui::views::week_grid::GcalWeekGrid;
 use kiwi_calendar::gui::views::week_view::GcalWeekView;
 use kiwi_calendar::i18n::gettext;
-use kiwi_calendar::utils::date_time_utils::{gcal_date_time_get_end_of_week, gcal_date_time_get_start_of_week};
+use kiwi_calendar::utils::date_time_utils::gcal_date_time_get_start_of_week;
 
 fn init() {
     static TZ: std::sync::Once = std::sync::Once::new();
@@ -423,8 +423,118 @@ fn week_grid_selection_drag() {
         assert_eq!(range.start(), week_start.add_minutes(90).unwrap());
         assert_eq!(range.end(), week_start.add_minutes(330).unwrap());
 
+        // A new press without clear_marks() starts a new selection
+        click.emit_by_name::<()>("pressed", &[&1i32, &650.0f64, &600.5f64]);
+        assert!(selection.is_visible());
+        click.emit_by_name::<()>("released", &[&1i32, &650.0f64, &600.5f64]);
+        let range = created.borrow().clone().unwrap();
+        assert_eq!(range.start(), week_start.add_days(3).unwrap().add_hours(10).unwrap());
+        assert_eq!(range.end(), week_start.add_days(3).unwrap().add_minutes(630).unwrap());
+
+        // RTL: the rightmost column is the first day, upwards drags keep every cell
+        grid.clear_marks();
+        grid.set_direction(gtk::TextDirection::Rtl);
+        click.emit_by_name::<()>("pressed", &[&1i32, &1250.0f64, &300.0f64]);
+        click.emit_by_name::<()>("released", &[&1i32, &1250.0f64, &90.0f64]);
+        let range = created.borrow().clone().unwrap();
+        assert_eq!(range.start(), week_start.add_minutes(90).unwrap());
+        assert_eq!(range.end(), week_start.add_minutes(330).unwrap());
+
+        grid.clear_marks();
+        click.emit_by_name::<()>("pressed", &[&1i32, &1250.0f64, &90.0f64]);
+        click.emit_by_name::<()>("released", &[&1i32, &1250.0f64, &300.0f64]);
+        let range = created.borrow().clone().unwrap();
+        assert_eq!(range.start(), week_start.add_minutes(90).unwrap());
+        assert_eq!(range.end(), week_start.add_minutes(330).unwrap());
+
         grid.clear_marks();
         assert!(!selection.is_visible());
+    });
+}
+
+#[gtk::test]
+fn week_grid_narrow_press() {
+    init();
+
+    with_application(|| {
+        let active_date = glib::DateTime::from_local(2025, 3, 5, 12, 0, 0.0).unwrap();
+        let week_start = gcal_date_time_get_start_of_week(&active_date);
+
+        let week_view = glib::Object::new::<GcalWeekView>();
+        let grid = glib::Object::new::<GcalWeekGrid>();
+        week_view.append(&grid);
+        grid.set_date(&active_date);
+
+        // Less than a pixel per day
+        measure_and_allocate(&grid, 6, GRID_HEIGHT);
+
+        let click = grid
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .find_map(|c| c.unwrap().downcast::<gtk::GestureClick>().ok())
+            .unwrap();
+        let created = Rc::new(RefCell::new(None::<GcalRange>));
+        let c2 = created.clone();
+        week_view.connect_create_event(move |_, range, _, _| {
+            c2.replace(Some(range.clone()));
+        });
+
+        // 3 px into 6 px is in the fourth day
+        click.emit_by_name::<()>("pressed", &[&1i32, &3.0f64, &600.5f64]);
+        click.emit_by_name::<()>("released", &[&1i32, &3.0f64, &600.5f64]);
+        let range = created.borrow().clone().expect("create-event emitted");
+        assert_eq!(range.start(), week_start.add_days(3).unwrap().add_hours(10).unwrap());
+        assert_eq!(range.end(), week_start.add_days(3).unwrap().add_minutes(630).unwrap());
+        grid.clear_marks();
+    });
+}
+
+/// A timed event written in the time zone `tzid`.
+fn zoned_event(summary: &str, tzid: &str, start: &str, end: &str) -> GcalEvent {
+    create_event(&format!(
+        "BEGIN:VEVENT\nSUMMARY:{summary}\nUID:{summary}@uid\nDTSTAMP:19970114T170000Z\n\
+         DTSTART;TZID={tzid}:{start}\nDTEND;TZID={tzid}:{end}\nEND:VEVENT\n"
+    ))
+}
+
+#[gtk::test]
+fn week_grid_event_zone_column() {
+    init();
+
+    with_application(|| {
+        // The week of Sunday 2025-03-02, local time being UTC
+        let active_date = glib::DateTime::from_local(2025, 3, 5, 12, 0, 0.0).unwrap();
+
+        // Sunday 01:00 here, still Saturday in New York
+        let early = zoned_event("Early", "America/New_York", "20250301T200000", "20250301T210000");
+        // Saturday 22:00 here, already Sunday in Tokyo
+        let late = zoned_event("Late", "Asia/Tokyo", "20250309T070000", "20250309T080000");
+        assert_eq!(early.date_start().day_of_month(), 1);
+        assert_eq!(late.date_start().day_of_month(), 9);
+
+        let store = store_of(&[&early, &late]);
+        let grid = glib::Object::new::<GcalWeekGrid>();
+        grid.set_date(&active_date);
+        grid.set_model(Some(store.upcast_ref()));
+
+        let bin = glib::Object::new::<NoDrawBin>();
+        grid.set_parent(&bin);
+        let window = gtk::Window::new();
+        window.set_child(Some(&bin));
+        window.present();
+        assert!(iterate_until(|| grid.is_mapped()), "window not mapped");
+
+        let widgets = grid_event_widgets(&grid);
+        assert_eq!(widgets.len(), 2);
+        measure_and_allocate(&grid, GRID_WIDTH, GRID_HEIGHT);
+
+        // The column follows the local day, like the y position
+        let column_width = GRID_WIDTH as f64 / 7.0;
+        let widget = |summary: &str| widgets.iter().find(|(s, _)| s == summary).unwrap().1.clone();
+        assert_event_bounds(&grid, &widget("Early"), 1, 60, 60, column_width - 1.0);
+        assert_event_bounds(&grid, &widget("Late"), (column_width * 6.0 + 1.0) as i32, 1320, 60, column_width - 1.0);
+
+        window.destroy();
     });
 }
 
@@ -627,9 +737,10 @@ fn agenda_view_navigation() {
         assert_eq!(view.next_date(), date.add_weeks(1).unwrap());
         assert_eq!(view.previous_date(), date.add_weeks(-1).unwrap());
 
+        // The seven days the view holds
         let range = view.range();
         assert_eq!(range.start(), date);
-        assert_eq!(range.end(), gcal_date_time_get_end_of_week(&date));
+        assert_eq!(range.end(), glib::DateTime::from_local(2025, 3, 12, 0, 0, 0.0).unwrap());
 
         // The "active-date" property goes through set_date()
         let next = view.next_date();
@@ -643,7 +754,7 @@ fn agenda_view_navigation() {
         assert!(view.children_by_uuid(GcalRecurrenceModType::All, "any").is_empty());
         view.clear_marks();
 
-        // Wednesday to Saturday: only the days until the end of the week show events
+        // Wednesday to the next Tuesday
         view.set_date(&date);
         let at = |day: i32, hour: i32| date.add_days(day).unwrap().add_hours(hour - 12).unwrap();
         let today = timed_event("Wednesday", &at(0, 9), &at(0, 10));
@@ -652,7 +763,7 @@ fn agenda_view_navigation() {
         let sunday = timed_event("Sunday", &at(4, 9), &at(4, 10));
         let store = store_of(&[&today, &all_day, &saturday, &sunday]);
         view.set_model(store.upcast_ref());
-        assert_eq!(agenda_summaries(&view), ["Wednesday", "WednesdayAllDay", "Saturday"]);
+        assert_eq!(agenda_summaries(&view), ["Wednesday", "WednesdayAllDay", "Saturday", "Sunday"]);
 
         // The previous Sunday shows the whole week but Sunday's event is in the next one
         view.set_date(&view.previous_date().add_days(4).unwrap());
@@ -679,7 +790,6 @@ fn agenda_view_headers_and_rows() {
         let now = glib::DateTime::now_local().unwrap();
         let today = glib::DateTime::from_local(now.year(), now.month(), now.day_of_month(), 0, 0, 0.0).unwrap();
         let tomorrow = today.add_days(1).unwrap();
-        let tomorrow_in_range = tomorrow < gcal_date_time_get_end_of_week(&now);
 
         let timed = timed_event("Timed", &today.add_hours(9).unwrap(), &today.add_hours(10).unwrap());
         let all_day = all_day_event("AllDay", &today);
@@ -694,9 +804,8 @@ fn agenda_view_headers_and_rows() {
         window.set_child(Some(&view));
         window.present();
 
-        let expected_rows = if tomorrow_in_range { 3 } else { 2 };
         assert!(
-            iterate_until(|| find_all::<GcalEventWidget>(&view).len() == expected_rows),
+            iterate_until(|| find_all::<GcalEventWidget>(&view).len() == 3),
             "rows not created"
         );
 
@@ -706,11 +815,7 @@ fn agenda_view_headers_and_rows() {
             .filter(|label| label.has_css_class("caption-heading"))
             .map(|label| label.label().to_string())
             .collect();
-        let mut expected_headers = vec![gettext("Today")];
-        if tomorrow_in_range {
-            expected_headers.push(gettext("Tomorrow"));
-        }
-        assert_eq!(headers, expected_headers);
+        assert_eq!(headers, [gettext("Today"), gettext("Tomorrow")]);
 
         // Timed events are vertical with the start time, all day events horizontal with the end
         let rows = find_all::<GcalEventWidget>(&view);

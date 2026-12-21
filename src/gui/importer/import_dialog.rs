@@ -113,6 +113,15 @@ mod imp {
             self.calendar_combo_row.set_model(Some(&calendars));
             self.update_default_calendar();
 
+            // Nothing can be imported without a writable calendar
+            let import_button = self.import_button.downgrade();
+            self.calendar_combo_row.connect_selected_item_notify(move |row| {
+                if let Some(import_button) = import_button.upgrade() {
+                    import_button.set_sensitive(row.selected_item().is_some());
+                }
+            });
+            self.import_button.set_sensitive(self.calendar_combo_row.selected_item().is_some());
+
             let dialog = self.obj().downgrade();
             manager.connect_notify_local(Some("default-calendar"), move |_, _| {
                 if let Some(dialog) = dialog.upgrade() {

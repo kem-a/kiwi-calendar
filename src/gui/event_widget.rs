@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License along
 // with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -26,6 +26,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::core::calendar::GcalCalendar;
+use crate::core::clock::GcalClock;
 use crate::core::context::GcalContext;
 use crate::core::event::GcalEvent;
 use crate::enums::{GcalTimeFormat, GcalTimestampPolicy};
@@ -120,9 +121,9 @@ mod imp {
 
         pub(super) timestamp_policy: Cell<GcalTimestampPolicy>,
 
-        // The C GSignalGroups (context, clock and event) as handlers on the current targets;
-        // glib::SignalGroup needs the v2_74 feature, which the crate does not enable
-        pub(super) signal_group_handlers: RefCell<Vec<(glib::WeakRef<glib::Object>, glib::SignalHandlerId)>>,
+        pub(super) clock_signal_group: OnceCell<glib::SignalGroup>,
+        pub(super) context_signal_group: OnceCell<glib::SignalGroup>,
+        pub(super) event_signal_group: OnceCell<glib::SignalGroup>,
     }
 
     #[glib::object_subclass]
@@ -477,46 +478,13 @@ mod imp {
             self.timestamp_label.set_label(timestamp_str.as_deref().unwrap_or(""));
         }
 
-        /// `g_signal_group_set_target()` on the clock, context and event signal groups.
+        /// Points the clock, context and event signal groups at `targets`.
         pub(super) fn set_signal_group_targets(&self, targets: Option<(&GcalContext, &GcalEvent)>) {
-            for (target, handler_id) in self.signal_group_handlers.take() {
-                if let Some(target) = target.upgrade() {
-                    target.disconnect(handler_id);
-                }
-            }
+            let clock = targets.map(|(context, _)| context.clock());
 
-            let Some((context, event)) = targets else {
-                return;
-            };
-
-            let clock = context.clock();
-
-            let weak = self.obj().downgrade();
-            let clock_handler = clock.connect_minute_changed(move |_| {
-                if let Some(obj) = weak.upgrade() {
-                    obj.imp().update_color();
-                }
-            });
-
-            let weak = self.obj().downgrade();
-            let context_handler = context.connect_notify_local(Some("time-format"), move |_, _| {
-                if let Some(obj) = weak.upgrade() {
-                    obj.imp().update_timestamp();
-                }
-            });
-
-            let weak = self.obj().downgrade();
-            let event_handler = event.connect_notify_local(Some("color"), move |_, _| {
-                if let Some(obj) = weak.upgrade() {
-                    obj.imp().update_color();
-                }
-            });
-
-            self.signal_group_handlers.replace(vec![
-                (clock.upcast_ref::<glib::Object>().downgrade(), clock_handler),
-                (context.upcast_ref::<glib::Object>().downgrade(), context_handler),
-                (event.upcast_ref::<glib::Object>().downgrade(), event_handler),
-            ]);
+            self.clock_signal_group.get().expect("constructed").set_target(clock.as_ref());
+            self.context_signal_group.get().expect("constructed").set_target(targets.map(|(context, _)| context));
+            self.event_signal_group.get().expect("constructed").set_target(targets.map(|(_, event)| event));
         }
 
         fn set_orientation(&self, orientation: gtk::Orientation) {
@@ -584,6 +552,34 @@ mod imp {
             obj.add_css_class("horizontal");
 
             obj.update_state(&[gtk::accessible::State::Pressed(gtk::AccessibleTristate::False)]);
+
+            let clock_signal_group = glib::SignalGroup::new::<GcalClock>();
+            let weak = obj.downgrade();
+            clock_signal_group.connect_local("minute-changed", false, move |_| {
+                if let Some(obj) = weak.upgrade() {
+                    obj.imp().update_color();
+                }
+                None
+            });
+            let _ = self.clock_signal_group.set(clock_signal_group);
+
+            let context_signal_group = glib::SignalGroup::new::<GcalContext>();
+            let weak = obj.downgrade();
+            context_signal_group.connect_notify_local(Some("time-format"), move |_, _| {
+                if let Some(obj) = weak.upgrade() {
+                    obj.imp().update_timestamp();
+                }
+            });
+            let _ = self.context_signal_group.set(context_signal_group);
+
+            let event_signal_group = glib::SignalGroup::new::<GcalEvent>();
+            let weak = obj.downgrade();
+            event_signal_group.connect_notify_local(Some("color"), move |_, _| {
+                if let Some(obj) = weak.upgrade() {
+                    obj.imp().update_color();
+                }
+            });
+            let _ = self.event_signal_group.set(event_signal_group);
         }
 
         fn dispose(&self) {
@@ -793,8 +789,7 @@ impl GcalEventWidget {
         self.event().map(|event| event.uid()) == other.event().map(|event| event.uid())
     }
 
-    /// Longer widgets first (C: negative when `self` lasts longer). As in C, the 64-bit
-    /// difference is truncated to 32 bits.
+    /// Longer widgets first (C: negative when `self` lasts longer).
     pub fn compare_by_length(&self, other: &GcalEventWidget) -> i32 {
         let span = |widget: &GcalEventWidget| {
             let imp = widget.imp();
@@ -804,7 +799,7 @@ impl GcalEventWidget {
             time_e - time_s
         };
 
-        (span(other) - span(self)) as i32
+        (span(other) - span(self)).signum() as i32
     }
 
     pub fn compare_by_start_date(&self, other: &GcalEventWidget) -> i32 {

@@ -243,6 +243,11 @@ fn event_widget_with_event() {
         assert!(widget.has_css_class("color-light"));
         assert!(widget.css_classes().iter().any(|class| class.starts_with("color-") && class != "color-light"));
 
+        // The event signal group follows the event's color
+        event.set_color(&gdk::RGBA::BLACK);
+        assert!(widget.has_css_class("color-dark"));
+        assert!(!widget.has_css_class("color-light"));
+
         // No calendar, so the read-only binding keeps the default phase
         assert_eq!(drag_source.propagation_phase(), gtk::PropagationPhase::Bubble);
 
@@ -354,6 +359,67 @@ fn event_popover() {
     });
 }
 
+/// Every descendant of type `T`, depth first.
+fn find_all<T: IsA<gtk::Widget>>(widget: &impl IsA<gtk::Widget>) -> Vec<T> {
+    let mut found = Vec::new();
+    let mut child = widget.as_ref().first_child();
+    while let Some(c) = child {
+        if let Some(t) = c.downcast_ref::<T>() {
+            found.push(t.clone());
+        }
+        found.extend(find_all::<T>(&c));
+        child = c.next_sibling();
+    }
+    found
+}
+
+/// The description and location labels of `popover`.
+fn popover_labels(popover: &GcalEventPopover) -> (gtk::Label, gtk::Label) {
+    let scrolled_window = find_all::<gtk::ScrolledWindow>(popover).pop().unwrap();
+    let description = find_all::<gtk::Label>(&scrolled_window).pop().unwrap();
+    let location = find_all::<gtk::Label>(popover)
+        .into_iter()
+        .find(|label| label.is_selectable() && !label.wraps())
+        .unwrap();
+    (description, location)
+}
+
+#[gtk::test]
+fn event_popover_description_and_location() {
+    init();
+
+    with_application(|| {
+        // Plain text shows as is
+        let event = stub_event();
+        event.set_location(Some("Café & <Bar>"));
+        let popover = GcalEventPopover::new(&event);
+        let (description, location) = popover_labels(&popover);
+        assert_eq!(description.text(), "Bring <snacks> & drinks");
+        assert_eq!(location.text(), "Café & <Bar>");
+
+        // Markup in the description keeps its links; a URL location is linked and escaped
+        let url = "https://example.com/?a=1&b=2";
+        let event = stub_event();
+        event.set_description(Some("Agenda<br><a href=\"https://example.com/notes?a=1&amp;b=2\">Notes</a>"));
+        event.set_location(Some(url));
+        let popover = GcalEventPopover::new(&event);
+        let (description, location) = popover_labels(&popover);
+        assert_eq!(description.text(), "Agenda\nNotes");
+        assert!(description.label().contains("<a href="), "{}", description.label());
+        assert_eq!(location.text(), url);
+        assert!(location.label().contains("href=\"https://example.com/?a=1&amp;b=2\""), "{}", location.label());
+
+        // Links GtkLabel rejects show as text rather than nothing
+        for link in ["<a href=\"https://example.com/?a=1&b=2\">Notes</a>", "<a href=\"https://example.com\" target=\"_blank\">Notes</a>"] {
+            let event = stub_event();
+            event.set_description(Some(link));
+            let popover = GcalEventPopover::new(&event);
+            let (description, _) = popover_labels(&popover);
+            assert_eq!(description.text(), link);
+        }
+    });
+}
+
 /*
  * gcal-quick-add-popover.c
  */
@@ -384,6 +450,77 @@ fn quick_add_popover_range() {
         let two_days = GcalRange::new(&start, &start.add_days(2).unwrap(), GcalRangeType::DateOnly).unwrap();
         popover.set_range(&two_days);
         assert_eq!(title.label(), "New Event from Today to Tomorrow");
+    });
+}
+
+#[gtk::test]
+fn quick_add_popover_last_day_of_month() {
+    init();
+
+    with_application(|| {
+        let popover = GcalQuickAddPopover::new();
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let e = events.clone();
+        popover.connect_edit_event(move |_, event| e.borrow_mut().push(event.clone()));
+
+        // A single day, as the week header passes it: start and end are the same
+        let day = glib::DateTime::from_local(2025, 1, 31, 0, 0, 0.0).unwrap();
+        popover.set_range(&GcalRange::new(&day, &day, GcalRangeType::DateOnly).unwrap());
+
+        let edit_button = find_all::<gtk::Button>(&popover)
+            .into_iter()
+            .find(|button| button.child().and_downcast::<gtk::Label>().is_some_and(|label| label.label() == "_Edit Details"))
+            .unwrap();
+        edit_button.emit_clicked();
+
+        let event = events.borrow().first().cloned().unwrap();
+        assert!(event.all_day());
+        assert_eq!(event.date_start(), glib::DateTime::from_utc(2025, 1, 31, 0, 0, 0.0).unwrap());
+        assert_eq!(event.date_end(), glib::DateTime::from_utc(2025, 2, 1, 0, 0, 0.0).unwrap());
+    });
+}
+
+/// The number of handlers connected to `detailed_signal` on `object`.
+fn handler_count(object: &impl IsA<glib::Object>, detailed_signal: &str) -> u32 {
+    use glib::gobject_ffi;
+    use glib::translate::IntoGlib;
+
+    let object = object.upcast_ref::<glib::Object>();
+    let (signal_id, detail) = glib::subclass::SignalId::parse_name(detailed_signal, object.type_(), true).unwrap();
+    let detail = detail.map_or(0, |quark| quark.into_glib());
+    let mask = gobject_ffi::G_SIGNAL_MATCH_ID | gobject_ffi::G_SIGNAL_MATCH_DETAIL;
+    let (instance, signal_id) = (object.as_ptr(), signal_id.into_glib());
+    let (closure, func, data) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+
+    // SAFETY: a live object; every handler blocked here is unblocked again.
+    unsafe {
+        let n = gobject_ffi::g_signal_handlers_block_matched(instance, mask, signal_id, detail, closure, func, data);
+        gobject_ffi::g_signal_handlers_unblock_matched(instance, mask, signal_id, detail, closure, func, data);
+        n
+    }
+}
+
+#[gtk::test]
+fn quick_add_popover_rebinds_without_stacking_handlers() {
+    init();
+
+    with_application(|| {
+        // The manager's calendars model is a GListStore; the stub stands in for a real calendar.
+        let calendar = GcalStubCalendar::new().unwrap();
+        let manager = kiwi_calendar::utils::utils::gcal_default_application().context().manager();
+        manager.calendars_model().downcast::<gio::ListStore>().unwrap().append(&calendar);
+
+        let popover = GcalQuickAddPopover::new();
+        let visible_handlers = handler_count(&calendar, "notify::visible");
+        let read_only_handlers = handler_count(&calendar, "notify::read-only");
+        assert!(visible_handlers > 0);
+
+        // Closing the popover binds the model again
+        for _ in 0..3 {
+            popover.emit_by_name::<()>("closed", &[]);
+        }
+        assert_eq!(handler_count(&calendar, "notify::visible"), visible_handlers);
+        assert_eq!(handler_count(&calendar, "notify::read-only"), read_only_handlers);
     });
 }
 

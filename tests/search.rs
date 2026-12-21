@@ -22,12 +22,18 @@
 mod common;
 
 use common::stub_calendar::GcalStubCalendar;
+use gtk::prelude::*;
 use kiwi_calendar::core::calendar_monitor::GcalCalendarMonitor;
 use kiwi_calendar::core::event::GcalEvent;
 use kiwi_calendar::core::timeline::GcalTimeline;
+use kiwi_calendar::core::timeline_subscriber::GcalTimelineSubscriberExt;
+use kiwi_calendar::gui::application::GcalApplication;
 use kiwi_calendar::i18n::gettext;
+use kiwi_calendar::search::search_engine::GcalSearchEngine;
 use kiwi_calendar::search::search_hit::GcalSearchHitExt;
 use kiwi_calendar::search::search_hit_event::GcalSearchHitEvent;
+use kiwi_calendar::search::search_model::GcalSearchModel;
+use kiwi_calendar::utils::utils::gcal_default_application;
 
 const STUB_EVENT_RECURRING: &str = "BEGIN:VEVENT\n\
                                     SUMMARY:Standup\n\
@@ -55,6 +61,24 @@ fn init() {
         std::env::set_var("LC_ALL", "C");
         std::env::set_var("LANGUAGE", "C");
     }
+}
+
+/// Runs `f` with a default `GcalApplication` on a context of its own, as in tests/widgets_g1.rs.
+/// It never starts up, so it needs no evolution-data-server and has no calendars.
+fn with_application(f: impl FnOnce()) {
+    glib::MainContext::new()
+        .with_thread_default(|| {
+            let app = GcalApplication::new();
+            app.set_default();
+            f();
+        })
+        .unwrap();
+}
+
+fn search(engine: &GcalSearchEngine, text: &str) -> GcalSearchModel {
+    let query = format!("(contains? \"summary\" \"{text}\")");
+    let model = glib::MainContext::default().block_on(engine.search(&query)).expect("search results");
+    model.downcast().expect("a GcalSearchModel")
 }
 
 fn create_event_for_string(string: &str) -> Result<GcalEvent, glib::Error> {
@@ -128,4 +152,44 @@ fn search_hit_recurring_subtitle() {
     let subtitle = hit_single.subtitle();
     assert!(subtitle.is_some());
     assert!(!subtitle.unwrap().contains(&gettext("Recurring")));
+}
+
+/*********************************************************************************************************************/
+
+#[gtk::test]
+fn search_engine_unsubscribes_previous_search() {
+    init();
+    kiwi_calendar::testing::init_gtk();
+
+    with_application(|| {
+        let engine = GcalSearchEngine::new();
+
+        let first = search(&engine, "first").downgrade();
+        assert!(first.upgrade().is_some(), "the timeline holds the current search");
+
+        let _second = search(&engine, "second");
+        assert!(first.upgrade().is_none(), "the timeline still holds the previous search");
+    });
+}
+
+#[gtk::test]
+fn search_engine_range() {
+    init();
+    kiwi_calendar::testing::init_gtk();
+
+    with_application(|| {
+        let engine = GcalSearchEngine::new();
+        let timezone = gcal_default_application().context().timezone();
+
+        let before = glib::DateTime::now(&timezone).unwrap();
+        let model = search(&engine, "range");
+        let after = glib::DateTime::now(&timezone).unwrap();
+
+        // Six months before and after now
+        let range = GcalTimelineSubscriberExt::range(&model);
+        assert!(range.start() >= before.add_months(-6).unwrap(), "{:?}", range.start());
+        assert!(range.start() <= after.add_months(-6).unwrap(), "{:?}", range.start());
+        assert!(range.end() >= before.add_months(6).unwrap(), "{:?}", range.end());
+        assert!(range.end() <= after.add_months(6).unwrap(), "{:?}", range.end());
+    });
 }

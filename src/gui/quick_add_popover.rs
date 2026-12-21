@@ -372,12 +372,15 @@ mod imp {
                 self.calendars_list_box.select_row(Some(&row));
             }
 
+            // Disconnected with the row, so binding the model again does not stack handlers
             for property in ["notify::visible", "notify::read-only"] {
                 calendar.connect_closure(
                     property,
                     false,
                     glib::closure_local!(
-                        #[watch]
+                        #[watch(rename_to = _row)]
+                        row,
+                        #[weak]
                         obj,
                         move |_: GcalCalendar, _: glib::ParamSpec| {
                             obj.imp().emit_changed();

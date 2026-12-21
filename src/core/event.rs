@@ -43,7 +43,9 @@ use crate::core::recurrence::GcalRecurrence;
 use crate::enums::GcalTimeFormat;
 use crate::gui::application::GcalApplication;
 use crate::i18n::{c_format, gettext};
-use crate::utils::date_time_utils::{gcal_date_time_is_date, gcal_date_time_to_icaltime, gcal_timezone_to_icaltimezone};
+use crate::utils::date_time_utils::{
+    gcal_date_time_is_date, gcal_date_time_to_icaltime, gcal_set_date_time, gcal_timezone_lookup_icaltimezone,
+};
 use crate::utils::utils::{gcal_util_format_utc_offset, gcal_util_get_alarm_trigger_minutes, gcal_util_get_desc_from_component};
 
 const LIBICAL_TZID_PREFIX: &str = "/freeassociation.sourceforge.net/";
@@ -296,35 +298,6 @@ glib::wrapper! {
  * Auxiliary methods
  */
 
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-fn set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: Option<&glib::DateTime>) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    let unchanged = match (slot.as_ref(), new_date_time) {
-        (None, None) => true,
-        (Some(old), Some(new)) => {
-            let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
-            let new_ptr: *mut glib::ffi::GDateTime = new.to_glib_none().0;
-
-            // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-            old_ptr == new_ptr
-                || (old == new && unsafe {
-                    glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                        == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-                })
-        }
-        _ => false,
-    };
-
-    if unchanged {
-        return false;
-    }
-
-    *slot = new_date_time.cloned();
-    true
-}
-
 fn date_from_date_time(dt: &glib::DateTime) -> glib::Date {
     // SAFETY: from_glib maps every value, out of range ones to __Unknown.
     let month: glib::DateMonth = unsafe { from_glib(dt.month()) };
@@ -379,17 +352,22 @@ impl GcalEvent {
     fn build_component_from_datetime(&self, dt: Option<&glib::DateTime>) -> Option<eds::ECalComponentDateTime> {
         let dt = dt?;
         let all_day = self.imp().all_day.get();
-        let itt = gcal_date_time_to_icaltime(dt);
+        let itt;
         let tzid;
 
         if all_day {
+            itt = gcal_date_time_to_icaltime(dt);
             itt.set_timezone(eds::ICalTimezone::get_utc_timezone().as_ref());
             tzid = Some(glib::GString::from("UTC"));
-        } else {
-            let zone = dt.timezone();
-            let tz = gcal_timezone_to_icaltimezone(&zone);
+        } else if let Some(tz) = gcal_timezone_lookup_icaltimezone(&dt.timezone()) {
+            itt = gcal_date_time_to_icaltime(dt);
             itt.set_timezone(Some(&tz));
             tzid = tz.get_tzid();
+        } else {
+            // A zone libical does not know (an offset zone): keep the instant, in UTC
+            itt = gcal_date_time_to_icaltime(&dt.to_utc().expect("date in the GDateTime range"));
+            itt.set_timezone(eds::ICalTimezone::get_utc_timezone().as_ref());
+            tzid = Some(glib::GString::from("UTC"));
         }
 
         // Call it after setting the timezone, because the DATE values do not let set the timezone
@@ -546,7 +524,7 @@ impl GcalEvent {
     }
 
     fn set_date_end_internal(&self, dt: Option<&glib::DateTime>) {
-        if set_date_time(&self.imp().dt_end, dt) {
+        if gcal_set_date_time(&self.imp().dt_end, dt) {
             // Set up the ECalComponent's datetime value
             let component_dt = self.build_component_from_datetime(dt);
             let component = self.component();
@@ -561,7 +539,7 @@ impl GcalEvent {
     }
 
     fn set_date_start_internal(&self, dt: Option<&glib::DateTime>) {
-        if set_date_time(&self.imp().dt_start, dt) {
+        if gcal_set_date_time(&self.imp().dt_start, dt) {
             // Set up the ECalComponent's datetime value
             let component_dt = self.build_component_from_datetime(dt);
             let component = self.component();
@@ -947,15 +925,14 @@ impl GcalEvent {
                 return 1;
             }
 
-            // The time_t differences are truncated to gint, as in C
             if diff1 > 0 && diff2 < 0 {
                 return -1;
             } else if diff2 > 0 && diff1 < 0 {
                 return 1;
             } else if diff1 < 0 && diff2 < 0 {
-                return (diff1.abs() - diff2.abs()) as i32;
+                return (diff1.abs() - diff2.abs()).signum() as i32;
             } else if diff1 > 0 && diff2 > 0 {
-                return (diff1 - diff2) as i32;
+                return (diff1 - diff2).signum() as i32;
             }
         }
 

@@ -281,6 +281,9 @@ mod imp {
                 }
             }
 
+            // Nothing is left to add
+            this.imp().update_add_button();
+
             this.switch_page("calendars", None);
         }
 

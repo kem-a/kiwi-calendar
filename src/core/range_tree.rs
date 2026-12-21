@@ -193,11 +193,12 @@ fn take_minimum<T: Clone + PartialEq>(mut n: Box<Node<T>>) -> (Box<Node<T>>, Opt
 }
 
 fn delete_node<T: Clone + PartialEq>(mut n: Box<Node<T>>, data: &T) -> Option<Box<Node<T>>> {
-    // As in C, the hit count drops even when `data` is not in this node.
+    // Data that is not in this node leaves it untouched
+    let Some(index) = n.data_array.iter().position(|d| d == data) else {
+        return Some(n);
+    };
     n.hits -= 1;
-    if let Some(index) = n.data_array.iter().position(|d| d == data) {
-        n.data_array.remove(index);
-    }
+    n.data_array.remove(index);
 
     // Only remove the node when the hit count reaches zero
     if n.hits > 0 {

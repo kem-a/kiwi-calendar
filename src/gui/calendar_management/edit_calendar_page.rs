@@ -139,6 +139,8 @@ mod imp {
 
             // If it's a file, set the file path
             if is_file {
+                self.calendar_url_row.set_title(&gettext("Location"));
+
                 let local = source.get_extension::<eds::ESourceLocal>(eds::E_SOURCE_EXTENSION_LOCAL_BACKEND);
 
                 // C formats NULL (criticals) when no custom file is set
@@ -146,7 +148,8 @@ mod imp {
                     let basename = file.basename().map(|basename| basename.to_string_lossy().into_owned()).unwrap_or_default();
                     let uri = file.uri();
 
-                    let text = format!("<a title=\"{basename}\" href=\"{uri}\">{basename}</a>");
+                    let (title, href) = (glib::markup_escape_text(&basename), glib::markup_escape_text(&uri));
+                    let text = format!("<a title=\"{title}\" href=\"{href}\">{title}</a>");
                     self.calendar_url_row.set_subtitle(&text);
 
                     self.calendar_url_row.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(&basename)]);
@@ -158,7 +161,8 @@ mod imp {
                 let webdav = source.get_extension::<eds::ESourceWebdav>(eds::E_SOURCE_EXTENSION_WEBDAV_BACKEND);
                 let guri = webdav.dup_uri();
                 let uri = guri.map(|guri| guri.to_string_partial(glib::UriHideFlags::PASSWORD)).unwrap_or_default();
-                let text = format!("<a title=\"{uri}\" href=\"{uri}\">{uri}</a>");
+                let href = glib::markup_escape_text(&uri);
+                let text = format!("<a title=\"{href}\" href=\"{href}\">{href}</a>");
 
                 self.calendar_url_row.set_title(&gettext("Calendar URL"));
                 self.calendar_url_row.set_subtitle(&text);
@@ -201,7 +205,13 @@ mod imp {
                 return;
             };
 
-            let events = client.get_object_list_sync("#t", gio::Cancellable::NONE).unwrap_or_default();
+            let events = match client.get_object_list_sync("#t", gio::Cancellable::NONE) {
+                Ok(events) => events,
+                Err(error) => {
+                    glib::g_warning!(G_LOG_DOMAIN, "Error reading the calendar to export: {}", error.message());
+                    return;
+                }
+            };
 
             // Avoid exporting empty calendars
             if events.is_empty() {
@@ -229,13 +239,15 @@ mod imp {
             toplevel_component.strip_errors();
             let ics_str = toplevel_component.as_ical_string().unwrap_or_default();
 
-            let _ = file.replace_contents(
+            if let Err(error) = file.replace_contents(
                 ics_str.as_bytes(),
                 None,
                 false,
                 gio::FileCreateFlags::REPLACE_DESTINATION,
                 gio::Cancellable::NONE,
-            );
+            ) {
+                glib::g_warning!(G_LOG_DOMAIN, "Error writing file: {}", error.message());
+            }
         }
     }
 

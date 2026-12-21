@@ -141,7 +141,7 @@ mod imp {
                 None => self.title.set_label(&gettext("Unknown Service")),
             }
 
-            // As in C, the URL goes into the markup unescaped.
+            let url = glib::markup_escape_text(&url);
             let markup_url = format!("<a title=\"{url}\" href=\"{url}\">{url}</a>");
             self.subtitle.set_markup(&markup_url);
         }

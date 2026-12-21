@@ -309,10 +309,13 @@ fn discover_webdav_in_thread(data: &DiscovererData, cancellable: &gio::Cancellab
     Ok(Some(sources))
 }
 
-fn discover_sources_in_thread(data: &DiscovererData, cancellable: &gio::Cancellable) -> Result<Vec<eds::ESource>, glib::Error> {
-    let discover_funcs: [fn(&DiscovererData, &gio::Cancellable) -> DiscoverResult; 2] =
-        [discover_file_in_thread, discover_webdav_in_thread];
+type DiscoverFunc = fn(&DiscovererData, &gio::Cancellable) -> DiscoverResult;
 
+fn discover_sources_in_thread(
+    data: &DiscovererData,
+    cancellable: &gio::Cancellable,
+    discover_funcs: &[DiscoverFunc],
+) -> Result<Vec<eds::ESource>, glib::Error> {
     let mut error = None;
 
     for discover in discover_funcs {
@@ -323,8 +326,7 @@ fn discover_sources_in_thread(data: &DiscovererData, cancellable: &gio::Cancella
         }
     }
 
-    // C passes GIOChannel's G_IO_ERROR_UNKNOWN (3), which is G_IO_ERROR_IS_DIRECTORY in G_IO_ERROR.
-    Err(error.unwrap_or_else(|| glib::Error::new(gio::IOErrorEnum::IsDirectory, "Unknown error")))
+    Err(error.unwrap_or_else(|| glib::Error::new(gio::IOErrorEnum::Failed, "Unknown error")))
 }
 
 /// Cancels the worker thread's operations when the future is dropped.
@@ -352,10 +354,28 @@ pub async fn gcal_discover_sources_from_uri(
     let cancellable = gio::Cancellable::new();
     let _cancel_on_drop = CancelOnDrop(cancellable.clone());
 
-    let handle = gio::spawn_blocking(move || discover_sources_in_thread(&data, &cancellable).map(eds::Handoff::new));
+    let handle = gio::spawn_blocking(move || {
+        discover_sources_in_thread(&data, &cancellable, &[discover_file_in_thread, discover_webdav_in_thread])
+            .map(eds::Handoff::new)
+    });
 
     match handle.await {
         Ok(result) => result.map(eds::Handoff::into_inner),
         Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_sources_and_no_error_is_a_failure() {
+        let data = DiscovererData { uri: "https://example.com/calendar".to_owned(), username: None, password: None };
+        let nothing: DiscoverFunc = |_, _| Ok(None);
+
+        let error = discover_sources_in_thread(&data, &gio::Cancellable::new(), &[nothing, nothing]).expect_err("no sources");
+        assert!(error.matches(gio::IOErrorEnum::Failed), "{error:?}");
+        assert_eq!(error.message(), "Unknown error");
     }
 }

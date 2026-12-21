@@ -29,6 +29,7 @@ use kiwi_calendar::gui::fading_label::GcalFadingLabel;
 use kiwi_calendar::gui::gizmo::GcalGizmo;
 use kiwi_calendar::gui::meeting_row::GcalMeetingRow;
 use kiwi_calendar::gui::overflow_bin::{GcalOverflowBin, GcalOverflowBinExt};
+use kiwi_calendar::gui::overflow_bin_layout::GcalOverflowBinLayout;
 use kiwi_calendar::gui::sync_indicator::GcalSyncIndicator;
 
 fn init() {
@@ -364,6 +365,30 @@ fn overflow_bin_measure_and_allocate() {
     assert_eq!(label.height(), child_nat_h + 10);
 }
 
+#[gtk::test]
+fn overflow_bin_layout_children_sized_independently() {
+    init();
+
+    // GcalOverflowBin has one child, so put the layout on a plain container with two.
+    let parent = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    parent.set_layout_manager(Some(glib::Object::new::<GcalOverflowBinLayout>()));
+    let big = gtk::Label::new(Some("Some rather long text"));
+    let small = gtk::Label::new(Some("x"));
+    parent.append(&big);
+    parent.append(&small);
+
+    let (big_min_w, _, _, _) = big.measure(gtk::Orientation::Horizontal, -1);
+    let (small_min_w, _, _, _) = small.measure(gtk::Orientation::Horizontal, -1);
+    let (small_min_h, _, _, _) = small.measure(gtk::Orientation::Vertical, -1);
+    assert!(big_min_w > small_min_w);
+
+    // The big child grows past the allocation; the small one does not inherit that.
+    measure_and_allocate(&parent, 1, 1);
+    assert_eq!(big.width(), big_min_w);
+    assert_eq!(small.width(), small_min_w);
+    assert_eq!(small.height(), small_min_h);
+}
+
 /*
  * gcal-drop-overlay.c
  */
@@ -397,6 +422,15 @@ fn drop_overlay() {
     // No drop in progress: notifying hides the overlay after the transition.
     drop_target.notify("current-drop");
     assert!(!revealer.reveals_child());
+    assert!(!child.has_css_class("blurred"));
+
+    // A new drop target replaces the old one, which no longer drives the overlay.
+    let new_drop_target = gtk::DropTarget::new(glib::types::Type::STRING, gtk::gdk::DragAction::COPY);
+    drop_overlay.set_drop_target(&new_drop_target);
+    child.add_css_class("blurred");
+    drop_target.notify("current-drop");
+    assert!(child.has_css_class("blurred"));
+    new_drop_target.notify("current-drop");
     assert!(!child.has_css_class("blurred"));
 }
 
@@ -471,6 +505,19 @@ fn meeting_row_with_url() {
     assert_eq!(subtitle.label(), format!("<a title=\"{url}\" href=\"{url}\">{url}</a>"));
 }
 
+#[gtk::test]
+fn meeting_row_escapes_url() {
+    init();
+
+    let url = "https://meet.google.com/abc-defg-hij?authuser=0&hs=1";
+    let row = GcalMeetingRow::new(url);
+
+    // The URL is escaped in the markup, so the subtitle shows it as is.
+    let labels = row.child().and_then(|b| b.first_child()).unwrap();
+    let subtitle = labels.last_child().and_downcast::<gtk::Label>().unwrap();
+    assert_eq!(subtitle.text(), url);
+}
+
 /*
  * gcal-calendar-navigation-button.c
  */
@@ -485,6 +532,8 @@ fn calendar_navigation_button() {
         let stack = button.child().and_downcast::<gtk::Stack>().unwrap();
         let menu_button = stack.child_by_name("active").and_downcast::<gtk::MenuButton>().unwrap();
         assert_eq!(stack.visible_child_name().as_deref(), Some("active"));
+        // "active" starts at its default, matching the visible page.
+        assert!(button.property::<bool>("active"));
 
         let date = glib::DateTime::from_local(2025, 3, 14, 0, 0, 0.0).unwrap();
         button.set_property("active-date", &date);
@@ -545,6 +594,74 @@ fn calendar_list() {
     });
 }
 
+/// Every descendant of type `T`, depth first.
+fn find_all<T: IsA<gtk::Widget>>(widget: &impl IsA<gtk::Widget>) -> Vec<T> {
+    let mut found = Vec::new();
+    let mut child = widget.as_ref().first_child();
+    while let Some(c) = child {
+        if let Some(t) = c.downcast_ref::<T>() {
+            found.push(t.clone());
+        }
+        found.extend(find_all::<T>(&c));
+        child = c.next_sibling();
+    }
+    found
+}
+
+/// Whether `accessible` has the "checked" state `checked`.
+fn has_checked_state(accessible: &impl IsA<gtk::Accessible>, checked: bool) -> bool {
+    use glib::translate::ToGlibPtr;
+
+    let value = if checked { gtk::ffi::GTK_ACCESSIBLE_TRISTATE_TRUE } else { gtk::ffi::GTK_ACCESSIBLE_TRISTATE_FALSE };
+
+    // SAFETY: a live accessible; the returned message (NULL on a match) is freed here.
+    unsafe {
+        let message = gtk::ffi::gtk_test_accessible_check_state(
+            accessible.upcast_ref::<gtk::Accessible>().to_glib_none().0,
+            gtk::ffi::GTK_ACCESSIBLE_STATE_CHECKED,
+            value,
+        );
+        let matches = message.is_null();
+        glib::ffi::g_free(message.cast());
+        matches
+    }
+}
+
+#[gtk::test]
+fn calendar_list_follows_calendar() {
+    init();
+
+    with_application(|| {
+        use eds::{ESourceExtManual, ESourceSelectableExt};
+
+        let calendar = GcalStubCalendar::new().unwrap();
+        calendar.set_name("Personal");
+        let selectable: eds::ESourceSelectable = calendar.source().get_extension("Calendar");
+        selectable.set_selected(true);
+
+        // The manager's calendars model is a GListStore; the stub stands in for a real calendar.
+        let manager = kiwi_calendar::utils::utils::gcal_default_application().context().manager();
+        manager.calendars_model().downcast::<gio::ListStore>().unwrap().append(&calendar);
+
+        let list = glib::Object::new::<GcalCalendarList>();
+        let listbox = find_all::<gtk::ListBox>(&list).pop().unwrap();
+        let row = listbox.row_at_index(0).unwrap();
+        let label = find_all::<gtk::Label>(&row).pop().unwrap();
+        assert_eq!(label.label(), "Personal");
+        assert!(has_checked_state(&row, true));
+
+        // The checked state follows the calendar, not only activation.
+        selectable.set_selected(false);
+        calendar.notify("visible");
+        assert!(has_checked_state(&row, false));
+
+        // The label follows renames.
+        calendar.set_name("Work");
+        assert_eq!(label.label(), "Work");
+        assert_eq!(label.tooltip_text().as_deref(), Some("Work"));
+    });
+}
+
 /*
  * gcal-stack-label.c
  */
@@ -584,6 +701,24 @@ fn stack_label() {
     let inner = stack_label.first_child().and_downcast::<gtk::Label>().unwrap();
     assert_eq!(inner.width(), widest);
     assert_eq!(inner.label(), "Mon");
+}
+
+#[gtk::test]
+fn stack_label_wider_than_computed() {
+    init();
+
+    let stack_label = GcalStackLabel::new();
+    stack_label.compute_labels(&gtk::StringList::new(&["Mon"]));
+
+    // A label that is not among the computed ones is sized for itself.
+    stack_label.set_label("Wednesday");
+    let wednesday = gtk::Label::new(Some("Wednesday")).measure(gtk::Orientation::Horizontal, -1).1;
+    assert_eq!(stack_label.measure(gtk::Orientation::Horizontal, -1).1, wednesday);
+
+    let (min_h, _, _, _) = stack_label.measure(gtk::Orientation::Vertical, -1);
+    measure_and_allocate(&stack_label, wednesday, min_h);
+    let inner = stack_label.first_child().and_downcast::<gtk::Label>().unwrap();
+    assert_eq!(inner.width(), wednesday);
 }
 
 /*
@@ -660,10 +795,10 @@ fn calendar_combo_row_without_calendars() {
     assert_eq!(calendar_notify.get(), 0);
     assert_eq!(row.property::<Option<GcalCalendar>>("calendar"), None);
 
-    // An empty model: C notifies even when nothing matched.
+    // An empty model: nothing matched, so no notification.
     row.set_model(Some(&gio::ListStore::new::<GcalCalendar>()));
     row.set_property("calendar", None::<&GcalCalendar>);
-    assert_eq!(calendar_notify.get(), 1);
+    assert_eq!(calendar_notify.get(), 0);
     assert_eq!(row.calendar(), None);
 }
 
@@ -683,4 +818,35 @@ fn calendar_combo_row_with_calendars() {
     row.set_calendar(Some(&second));
     assert_eq!(row.selected(), 1);
     assert_eq!(row.calendar().as_ref(), Some(&second));
+}
+
+#[gtk::test]
+fn calendar_combo_row_rebinds_one_row() {
+    init();
+
+    let model = gio::ListStore::new::<GcalCalendar>();
+    model.extend_from_slice(&[GcalStubCalendar::new().unwrap(), GcalStubCalendar::new().unwrap()]);
+
+    let row = GcalCalendarComboRow::new();
+    let factory = row.factory().and_downcast::<gtk::SignalListItemFactory>().unwrap();
+    let items = Rc::new(RefCell::new(Vec::new()));
+    let i = items.clone();
+    factory.connect_bind(move |_, item| i.borrow_mut().push(item.downcast_ref::<gtk::ListItem>().unwrap().clone()));
+
+    // List items are set up and bound once rooted.
+    row.set_model(Some(&model));
+    let window = gtk::Window::new();
+    window.set_child(Some(&row));
+    measure_and_allocate(&row, 300, 60);
+    let bound = items.borrow().clone();
+    assert!(!bound.is_empty());
+
+    // A list item may be unbound and bound again; it keeps one calendar row.
+    for item in &bound {
+        factory.emit_by_name::<()>("unbind", &[item]);
+        factory.emit_by_name::<()>("bind", &[item]);
+        assert_eq!(find_all::<GcalCalendarRow>(&item.child().unwrap()).len(), 1);
+    }
+
+    window.destroy();
 }

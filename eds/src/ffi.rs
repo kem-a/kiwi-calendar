@@ -693,6 +693,7 @@ unsafe extern "C" {
     pub fn i_cal_duration_get_minutes(duration: *mut ICalDuration) -> c_uint;
     pub fn i_cal_duration_get_seconds(duration: *mut ICalDuration) -> c_uint;
     pub fn i_cal_duration_get_weeks(duration: *mut ICalDuration) -> c_uint;
+    pub fn i_cal_duration_is_neg(duration: *mut ICalDuration) -> glib::ffi::gboolean;
     pub fn i_cal_duration_new_null_duration() -> *mut ICalDuration;
     pub fn i_cal_duration_set_is_neg(duration: *mut ICalDuration, is_neg: glib::ffi::gboolean);
     pub fn i_cal_duration_set_minutes(duration: *mut ICalDuration, minutes: c_uint);

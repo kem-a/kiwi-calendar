@@ -17,7 +17,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // gcal-week-grid.h also declares gcal_week_grid_set_first_weekday, which C never defines.
-// G_LOG_DOMAIN "GcalWeekGrid": the C file only logs through the dropped tracing macros.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
@@ -38,7 +37,7 @@ use crate::enums::GcalTimestampPolicy;
 use crate::gui::event_widget::GcalEventWidget;
 use crate::gui::views::view::GcalViewExt;
 use crate::gui::views::week_view::GcalWeekView;
-use crate::gui::views::week_view_common::gcal_week_view_common_snapshot_hour_lines;
+use crate::gui::views::week_view_common::{gcal_week_view_common_snapshot_hour_lines, gcal_week_view_common_today_column};
 use crate::utils::date_time_utils::{
     gcal_date_time_add_floating_minutes, gcal_date_time_compare_date, gcal_date_time_get_start_of_week,
     gcal_date_time_week_equal,
@@ -49,8 +48,9 @@ use crate::utils::utils::{
     GCAL_MINUTES_PER_DAY, GCAL_N_WEEKDAYS,
 };
 
+const G_LOG_DOMAIN: &str = "GcalWeekGrid";
+
 const G_TIME_SPAN_MINUTE: i64 = 60 * 1_000_000;
-const G_TIME_SPAN_DAY: i64 = 24 * 60 * G_TIME_SPAN_MINUTE;
 
 /// Layout data shared between the range trees and the block list. Compares by identity,
 /// as C compares the pointers.
@@ -423,11 +423,13 @@ mod imp {
             for layout_block in self.layout_blocks.borrow().iter() {
                 let layout_block = layout_block.borrow();
 
-                let block_range_start = layout_block.range.start();
-                let block_weekday = gcal_date_time_compare_date(Some(&block_range_start), Some(&week_start));
-                // C bug kept: the block start keeps the event's zone while y uses local time, so
-                // a UTC event near local midnight can give -1 or 7 here (g_assert is off in release)
-                debug_assert!((0..7).contains(&block_weekday));
+                // In local time, like the y position below
+                let block_range_start = layout_block.range.start().to_local().expect("date in the GDateTime range");
+                let mut block_weekday = gcal_date_time_compare_date(Some(&block_range_start), Some(&week_start));
+                if !(0..GCAL_N_WEEKDAYS).contains(&block_weekday) {
+                    glib::g_warning!(G_LOG_DOMAIN, "Event block in column {block_weekday}, outside the week");
+                    block_weekday = block_weekday.clamp(0, GCAL_N_WEEKDAYS - 1);
+                }
 
                 let block_column_width = column_width / layout_block.columns.len() as f64 - 1.0;
 
@@ -679,14 +681,8 @@ mod imp {
         fn today_column(&self) -> i32 {
             let today = glib::DateTime::now_local().expect("the current time is a valid date");
             let week_start = gcal_date_time_get_start_of_week(&self.active_date());
-            let days_diff = (today.difference(&week_start).as_microseconds() / G_TIME_SPAN_DAY) as i32;
 
-            // Today is out of range
-            if today < week_start || days_diff > GCAL_N_WEEKDAYS {
-                return -1;
-            }
-
-            days_diff
+            gcal_week_view_common_today_column(&today, &week_start)
         }
 
         fn dnd_cell(&self, x: f64, y: f64) -> i32 {
@@ -737,14 +733,12 @@ mod imp {
          */
 
         fn on_click_gesture_pressed_cb(&self, x: f64, y: f64) {
-            debug_assert!(self.selection_start.get() == -1);
-            debug_assert!(self.selection_end.get() == -1);
-
+            // A previous selection without clear_marks() is simply replaced
             let obj = self.obj();
 
             let minute_height = obj.height() as f64 / GCAL_MINUTES_PER_DAY as f64;
-            let column_width = obj.width() / GCAL_N_WEEKDAYS;
-            let column = x as i32 / column_width;
+            let column_width = (obj.width() as f32 / GCAL_N_WEEKDAYS as f32) as f64;
+            let column = ((x / column_width).floor() as i32).clamp(0, GCAL_N_WEEKDAYS - 1);
             let mut minute = (y / minute_height) as i32;
             minute -= minute % 30;
 
@@ -804,12 +798,12 @@ mod imp {
                     gcal_date_time_add_floating_minutes(&week_start, (end_cell + 1) * 30),
                 )
             } else {
-                // Fix the minute. C does this in guint arithmetic.
+                // Move both cells to the mirrored column. C does this in guint arithmetic.
                 let rtl_column = (GCAL_N_WEEKDAYS - 1 - column) as u32;
                 let rtl_start_cell =
                     (start_cell as u32).wrapping_add(rtl_column.wrapping_sub(column as u32).wrapping_mul(48));
                 let rtl_end_cell =
-                    rtl_column.wrapping_mul(GCAL_MINUTES_PER_DAY as u32).wrapping_add(minute as u32) / 30;
+                    (end_cell as u32).wrapping_add(rtl_column.wrapping_sub(column as u32).wrapping_mul(48));
 
                 (
                     gcal_date_time_add_floating_minutes(&week_start, rtl_start_cell.wrapping_mul(30) as i32),

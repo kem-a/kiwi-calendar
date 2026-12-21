@@ -647,15 +647,15 @@ fn on_gclue_simple_creation_cb(service: &GcalWeatherService, result: Result<eds:
 
     if let Some(location) = location {
         update_gclue_location(service, Some(&location));
-
-        // As in C: GClueLocation has no "location" property, so this never fires.
-        let weak = service.downgrade();
-        location.connect_notify_local(Some("location"), move |location, _| {
-            if let Some(service) = weak.upgrade() {
-                on_gclue_location_changed_cb(&service, location);
-            }
-        });
     }
+
+    // "location" is a GClueSimple property; GClueLocation has none
+    let weak = service.downgrade();
+    simple.connect_notify_local(Some("location"), move |simple, _| {
+        if let Some(service) = weak.upgrade() {
+            on_gclue_location_changed_cb(&service, simple);
+        }
+    });
 
     if let Some(client) = client {
         let weak = service.downgrade();
@@ -667,8 +667,13 @@ fn on_gclue_simple_creation_cb(service: &GcalWeatherService, result: Result<eds:
     }
 }
 
-fn on_gclue_location_changed_cb(service: &GcalWeatherService, location: &eds::GClueLocation) {
-    update_gclue_location(service, Some(location));
+fn on_gclue_location_changed_cb(service: &GcalWeatherService, simple: &eds::GClueSimple) {
+    // Not from a location service that stop() already let go
+    if service.imp().location_service.borrow().as_ref() != Some(simple) {
+        return;
+    }
+
+    update_gclue_location(service, simple.get_location().as_ref());
 }
 
 fn on_gclue_client_activity_changed_cb(service: &GcalWeatherService) {
@@ -991,6 +996,43 @@ mod tests {
         update_location(&service, None);
         assert_eq!(changed.get(), 1);
         assert!(service.weather_info_for_date(&date).is_none());
+    }
+
+    #[test]
+    fn weather_service_follows_gclue_simple_location() {
+        crate::testing::init();
+
+        let service = GcalWeatherService::new();
+        let date = glib::Date::from_dmy(19, glib::DateMonth::December, 2026).unwrap();
+        let set_weather = || {
+            service.imp().weather_infos.replace(Some(vec![GcalWeatherInfo::new(&date, "weather-fog-symbolic", "3 °C")]));
+            service.imp().weather_infos_upated.set(glib::monotonic_time());
+        };
+
+        let changed = std::rc::Rc::new(Cell::new(0));
+        let counter = changed.clone();
+        service.connect_weather_changed(move |_| counter.set(counter.get() + 1));
+
+        // Never initialized, so no D-Bus and no location. glib::Object::new() refuses AsyncInitable types.
+        let simple: eds::GClueSimple = unsafe {
+            from_glib_full(glib::gobject_ffi::g_object_new_with_properties(
+                eds::GClueSimple::static_type().into_glib(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            ) as *mut eds::ffi::GClueSimple)
+        };
+        on_gclue_simple_creation_cb(&service, Ok(simple.clone()));
+
+        set_weather();
+        simple.notify("location");
+        assert_eq!(changed.get(), 1);
+
+        // Ignored once the service no longer owns the location service
+        service.imp().location_service.replace(None);
+        set_weather();
+        simple.notify("location");
+        assert_eq!(changed.get(), 1);
     }
 
     #[test]

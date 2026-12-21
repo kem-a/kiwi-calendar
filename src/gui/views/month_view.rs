@@ -109,21 +109,30 @@ fn overflow_popover_allocation(
 }
 
 /// The rows to move and the new row offset when `row_offset` passed half a row, or `None`.
-/// Moving `round(|offset| + 0.5)` rows overshoots by one row once `|offset| >= 1` (as in C).
 fn shuffle_rows(row_offset: f64) -> Option<(i32, f64)> {
     if row_offset.abs() <= 0.5 {
         return None;
     }
 
-    let rows_to_shuffle = (row_offset.abs() + 0.5).round() as i32;
+    let rows_to_shuffle = row_offset.abs().round() as i32;
 
     assert!(rows_to_shuffle > 0);
 
     if row_offset >= 0.0 {
-        Some((rows_to_shuffle, row_offset % 0.5 - 0.5))
+        Some((rows_to_shuffle, row_offset - rows_to_shuffle as f64))
     } else {
-        Some((-rows_to_shuffle, row_offset % 0.5 + 0.5))
+        Some((-rows_to_shuffle, row_offset + rows_to_shuffle as f64))
     }
+}
+
+/// The row under `grid_y` (pixels below the header), counted from the first visible row.
+/// Rows move up by `row_offset` rows while scrolling, showing part of the row before or after
+/// the page.
+fn visible_row_at(grid_y: f64, row_height: f64, row_offset: f64, rows_per_page: u32) -> i32 {
+    let first = if row_offset < 0.0 { -1 } else { 0 };
+    let last = rows_per_page as i32 - if row_offset > 0.0 { 0 } else { 1 };
+
+    ((grid_y / row_height + row_offset).floor() as i32).clamp(first, last)
 }
 
 fn cell_date(cell: &GcalMonthCell) -> glib::DateTime {
@@ -205,6 +214,7 @@ mod imp {
         pub(super) motion_controller: TemplateChild<gtk::EventControllerMotion>,
 
         pub(super) week_rows: RefCell<Vec<GcalMonthViewRow>>,
+        pub(super) model: RefCell<Option<gio::ListModel>>,
 
         pub(super) event_widget_pool: OnceCell<GcalEventWidgetPool>,
 
@@ -287,7 +297,8 @@ mod imp {
                 return;
             };
 
-            if widget_at_position.is_ancestor(&day_cell.overflow_button()) {
+            let overflow_button = day_cell.overflow_button();
+            if widget_at_position == overflow_button || widget_at_position.is_ancestor(&overflow_button) {
                 return;
             }
 
@@ -1163,9 +1174,9 @@ mod imp {
             let grid_height = (height - header_height) as f64;
             let row_height = grid_height / self.rows_per_page.get() as f64;
 
-            let row_idx = ((grid_y / row_height).floor() as i32).clamp(0, self.rows_per_page.get() as i32 - 1);
+            let row_idx = visible_row_at(grid_y, row_height, self.row_offset.get(), self.rows_per_page.get());
 
-            let row_widget = self.row_at(self.first_visible_row_index() + row_idx as u32);
+            let row_widget = self.row_at((self.first_visible_row_index() as i32 + row_idx) as u32);
 
             row_widget.cell_at_x(x)
         }
@@ -1297,6 +1308,8 @@ mod imp {
         }
 
         fn on_month_popover_closed_cb(&self) {
+            self.overflow_row.replace(None);
+
             if let Some(last_focused_widget) = self.last_focused_widget.upgrade() {
                 last_focused_widget.grab_focus();
                 self.last_focused_widget.set(None);
@@ -1353,8 +1366,10 @@ mod imp {
                 assert!(new_rows > 0);
 
                 let header = self.header();
+                let model = self.model.borrow().clone();
                 for _ in 0..new_rows {
                     let row = self.create_row();
+                    row.set_model(model.as_ref());
                     row.insert_before(&*obj, Some(&header));
                     self.week_rows.borrow_mut().push(row);
                 }
@@ -1614,18 +1629,20 @@ mod imp {
 
             let mut minimum_row_size = 0;
             let mut natural_row_size = 0;
+            let mut seeded = false;
 
-            for (i, row) in self.rows().iter().enumerate() {
+            for row in self.rows() {
                 if !row.should_layout() {
                     continue;
                 }
 
                 let (row_minimum, row_natural, _, _) = row.measure(orientation, for_size);
 
-                // Row 0 is usually hidden, so this mostly stays 0 (as in C)
-                if i == 0 {
+                // The first row laid out seeds the sizes
+                if !seeded {
                     minimum_row_size = row_minimum;
                     natural_row_size = row_natural;
+                    seeded = true;
                 } else {
                     minimum_row_size = minimum_row_size.min(row_minimum);
                     natural_row_size = natural_row_size.min(row_natural);
@@ -1834,6 +1851,9 @@ mod imp {
         }
 
         fn set_model(&self, model: &gio::ListModel) {
+            // Kept for the rows added on zoom out
+            self.model.replace(Some(model.clone()));
+
             for row in self.rows() {
                 row.set_model(Some(model));
             }
@@ -1904,9 +1924,33 @@ mod tests {
         assert_eq!(rows, -1);
         assert!((offset - 0.25).abs() < 1e-9);
 
-        // C overshoots once the offset reaches a full row
-        let (rows, offset) = shuffle_rows(1.25).unwrap();
-        assert_eq!(rows, 2);
-        assert!((offset - -0.25).abs() < 1e-9);
+        // Fast scrolls move several rows at once, keeping the rest of the offset
+        for row_offset in [0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.6, -1.6, 2.4, -2.4] {
+            let (rows, offset) = shuffle_rows(row_offset).unwrap();
+            assert!((row_offset - rows as f64 - offset).abs() < 1e-9, "{row_offset}: {rows} rows, {offset}");
+            assert!(offset.abs() <= 0.5, "{row_offset}: offset {offset}");
+        }
+        assert_eq!(shuffle_rows(1.25).unwrap().0, 1);
+        assert_eq!(shuffle_rows(-2.4).unwrap().0, -2);
+    }
+
+    #[test]
+    fn visible_row() {
+        // 5 rows of 100 px
+        assert_eq!(visible_row_at(0.0, 100.0, 0.0, 5), 0);
+        assert_eq!(visible_row_at(250.0, 100.0, 0.0, 5), 2);
+        assert_eq!(visible_row_at(499.0, 100.0, 0.0, 5), 4);
+        assert_eq!(visible_row_at(800.0, 100.0, 0.0, 5), 4);
+
+        // Scrolled down by 0.6 rows: the rows moved up
+        assert_eq!(visible_row_at(10.0, 100.0, 0.6, 5), 0);
+        assert_eq!(visible_row_at(250.0, 100.0, 0.6, 5), 3);
+        // The row after the page shows at the bottom
+        assert_eq!(visible_row_at(480.0, 100.0, 0.6, 5), 5);
+
+        // Scrolled up by 0.4 rows: the row before the page shows at the top
+        assert_eq!(visible_row_at(30.0, 100.0, -0.4, 5), -1);
+        assert_eq!(visible_row_at(250.0, 100.0, -0.4, 5), 2);
+        assert_eq!(visible_row_at(480.0, 100.0, -0.4, 5), 4);
     }
 }

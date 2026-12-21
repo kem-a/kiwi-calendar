@@ -28,7 +28,8 @@ use crate::core::event::GcalEvent;
 use crate::core::recurrence::{GcalRecurrence, GcalRecurrenceFrequency, GcalRecurrenceLimitType};
 use crate::enums::GcalTimeFormat;
 use crate::gui::event_editor::date_chooser_row::GcalDateChooserRow;
-use crate::gui::event_editor::date_time_chooser::{GcalDateTimeChooser, gcal_template_handler_id};
+use crate::gui::event_editor::date_time_chooser::GcalDateTimeChooser;
+use crate::utils::gui_utils::gcal_template_handler_id;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,
@@ -407,7 +408,6 @@ mod imp {
             self.until_date_row.set_visible(state.recurrence.until_date_visible);
 
             if state.recurrence.number_of_occurrences_visible {
-                glib::g_print!("update widgets: limit_count = {}\n", state.recurrence.limit_count);
                 self.number_of_occurrences_row.set_value(state.recurrence.limit_count as f64);
             }
             self.number_of_occurrences_row
@@ -451,9 +451,8 @@ mod imp {
                 if !GcalRecurrence::is_equal(values.curr.recur.as_ref(), event.recurrence().as_ref()) {
                     remove_recurrence_properties(&event);
 
-                    if let Some(recur) = &values.curr.recur {
-                        event.set_recurrence(Some(recur));
-                    }
+                    // Also with None ("No Repeat"), so the event's recurrence is not left stale
+                    event.set_recurrence(values.curr.recur.as_ref());
                 }
             }
 

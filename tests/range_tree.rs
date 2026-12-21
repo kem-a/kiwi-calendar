@@ -177,3 +177,22 @@ fn range_tree_deep_remove() {
 
     assert!(!range_tree.has_entries_at_range(&range));
 }
+
+#[test]
+fn range_tree_remove_unknown_data() {
+    kiwi_calendar::testing::init();
+
+    let range_tree = GcalRangeTree::new();
+    let range = local_range(2020, 3, 17, 9, 30);
+    let data = new_data();
+
+    range_tree.add_range(&range, data.clone());
+
+    // Removing data the range does not hold keeps what it holds
+    range_tree.remove_range(&range, &new_data());
+    assert_eq!(range_tree.all_data(), [data.clone()]);
+    assert_eq!(range_tree.count_entries_at_range(&range), 1);
+
+    range_tree.remove_range(&range, &data);
+    assert!(range_tree.all_data().is_empty());
+}

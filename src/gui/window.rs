@@ -64,6 +64,7 @@ use crate::gui::views::view::{GcalView, GcalViewExt};
 use crate::gui::views::week_view::GcalWeekView;
 use crate::gui::weather_settings::GcalWeatherSettings;
 use crate::i18n::{c_format, gettext};
+use crate::utils::date_time_utils::gcal_set_date_time;
 use crate::utils::utils::{
     gcal_default_application, gcal_util_build_component_from_details, gcal_util_launch_gnome_settings,
 };
@@ -546,7 +547,7 @@ mod imp {
             let new_date_string = new_date.format("%x %X %z").unwrap_or_default();
             glib::g_debug!(G_LOG_DOMAIN, "Updating active date to {}", new_date_string);
 
-            if !set_date_time(&self.active_date, &new_date) {
+            if !gcal_set_date_time(&self.active_date, Some(&new_date)) {
                 return;
             }
 
@@ -1078,32 +1079,6 @@ fn time_direction(view: Option<gtk::Widget>) -> gtk::Orientation {
         .map_or(gtk::Orientation::Vertical, |view| view.time_direction())
 }
 
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-fn set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: &glib::DateTime) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    if let Some(old) = slot.as_ref() {
-        let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
-        let new_ptr: *mut glib::ffi::GDateTime = new_date_time.to_glib_none().0;
-
-        // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-        let unchanged = old_ptr == new_ptr
-            || (old == new_date_time
-                && unsafe {
-                    glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                        == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-                });
-
-        if unchanged {
-            return false;
-        }
-    }
-
-    *slot = Some(new_date_time.clone());
-    true
-}
-
 fn find_first_focusable_widget(widget: &gtk::Widget) -> gtk::Widget {
     let mut aux = widget.clone();
 
@@ -1190,12 +1165,15 @@ impl GcalWindow {
             let window = self.downgrade();
             let uuid = uuid.to_owned();
 
-            // A second call replaces the id without removing the first source, as in C
             let timeout_id = glib::timeout_add_seconds_local(2, move || match window.upgrade() {
                 Some(window) => window.imp().schedule_open_edit_dialog_by_uuid(&uuid),
                 None => glib::ControlFlow::Break,
             });
-            imp.open_edit_dialog_timeout_id.replace(Some(timeout_id));
+
+            // A second call replaces the pending one
+            if let Some(old_timeout_id) = imp.open_edit_dialog_timeout_id.replace(Some(timeout_id)) {
+                old_timeout_id.remove();
+            }
         }
     }
 

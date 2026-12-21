@@ -17,12 +17,19 @@
 
 // Bugs: https://gitlab.gnome.org/GNOME/gnome-calendar/-/issues/
 
+use std::cell::Cell;
 use std::ffi::{CStr, CString};
+use std::rc::Rc;
 
+use adw::prelude::*;
 use eds::prelude::*;
 
+use kiwi_calendar::core::event::GcalEvent;
 use kiwi_calendar::utils::date_time_utils::gcal_date_time_from_icaltime;
-use kiwi_calendar::utils::utils::{gcal_util_extract_meeting_url, gcal_util_get_first_weekday_iso};
+use kiwi_calendar::utils::utils::{
+    gcal_util_ask_recurrence_modification_type, gcal_util_extract_meeting_url, gcal_util_get_alarm_trigger_minutes,
+    gcal_util_get_first_weekday_iso, gcal_util_is_workday,
+};
 
 macro_rules! event_string_for_date {
     ($dtstart:literal, $dtend:literal) => {
@@ -200,6 +207,113 @@ fn extract_meeting_url() {
     );
 }
 
+#[test]
+fn extract_meeting_url_offsets() {
+    init();
+
+    let google_delimiter = GOOGLE_SAMPLE_DESCRIPTION.lines().next().unwrap();
+    let teams_delimiter = TEAMS_SAMPLE_DESCRIPTION.lines().next().unwrap();
+
+    // The text before a section ends at the delimiter's byte offset, not that many characters
+    let (description, meeting_url) = gcal_util_extract_meeting_url(Some(&format!("Tikšanās\n{GOOGLE_SAMPLE_DESCRIPTION}")));
+    assert_eq!(description.as_deref(), Some("Tikšanās\n"));
+    assert_eq!(meeting_url.as_deref(), Some("https://meet.google.com/abc-defg-hij"));
+
+    let (description, meeting_url) = gcal_util_extract_meeting_url(Some(&format!("Réunion\n{TEAMS_SAMPLE_DESCRIPTION}")));
+    assert_eq!(description.as_deref(), Some("Réunion\n"));
+    assert_eq!(
+        meeting_url.as_deref(),
+        Some("https://teams.microsoft.com/meet/12345678912345?p=0AbCdEfGjKLm1nOjTj")
+    );
+
+    // The Google section is searched whatever the length of the text before it
+    let prefix = format!("{}\n", "x".repeat(google_delimiter.len() + 9));
+    let (description, meeting_url) = gcal_util_extract_meeting_url(Some(&format!("{prefix}{GOOGLE_SAMPLE_DESCRIPTION}")));
+    assert_eq!(description.as_deref(), Some(prefix.as_str()));
+    assert_eq!(meeting_url.as_deref(), Some("https://meet.google.com/abc-defg-hij"));
+
+    // ... and only the section
+    let outside = format!("{google_delimiter}\nNo link\n{google_delimiter}\nhttps://meet.google.com/abc-defg-hij");
+    let (description, meeting_url) = gcal_util_extract_meeting_url(Some(&outside));
+    assert_eq!(description.as_deref(), Some(""));
+    assert_eq!(meeting_url, None);
+
+    // A Teams URL ends at its newline, also with non-ASCII characters in it
+    let teams = format!("{teams_delimiter}\nJoindre : https://teams.microsoft.com/meet/ä?p=1\nCode\n{teams_delimiter}");
+    let (_, meeting_url) = gcal_util_extract_meeting_url(Some(&teams));
+    assert_eq!(meeting_url.as_deref(), Some("https://teams.microsoft.com/meet/ä?p=1"));
+}
+
+/*********************************************************************************************************************/
+
+fn event_with_alarm(trigger: &str) -> (GcalEvent, eds::ECalComponentAlarm) {
+    let ics = format!(
+        "BEGIN:VEVENT\n\
+         SUMMARY:Stub event\n\
+         UID:alarm@uid\n\
+         DTSTAMP:19970114T170000Z\n\
+         DTSTART:20180714T170000Z\n\
+         DTEND:20180714T180000Z\n\
+         BEGIN:VALARM\n\
+         X-EVOLUTION-ALARM-UID:alarm-0\n\
+         ACTION:DISPLAY\n\
+         TRIGGER;RELATED=START:{trigger}\n\
+         DESCRIPTION:Stub event\n\
+         END:VALARM\n\
+         END:VEVENT\n"
+    );
+    let component = eds::ECalComponent::new_from_string(&ics).expect("valid iCalendar string");
+    let event = GcalEvent::new(None, &component).expect("a valid event");
+    let alarm = event.alarms().into_iter().next().expect("one alarm");
+    (event, alarm)
+}
+
+#[test]
+fn alarm_trigger_minutes() {
+    init();
+
+    let minutes = |trigger| {
+        let (event, alarm) = event_with_alarm(trigger);
+        gcal_util_get_alarm_trigger_minutes(&event, &alarm)
+    };
+
+    assert_eq!(minutes("-PT15M"), 15);
+    assert_eq!(minutes("-P1W"), 7 * 24 * 60);
+    // Seconds count, rounded down to minutes
+    assert_eq!(minutes("-P1DT1H5M10S"), 1505);
+    // A trigger after the start is negative
+    assert_eq!(minutes("PT15M"), -15);
+}
+
+/*********************************************************************************************************************/
+
+#[gtk::test]
+fn ask_recurrence_modification_type_responses() {
+    init();
+    kiwi_calendar::testing::init_gtk();
+
+    let (event, _) = event_with_alarm("-PT15M");
+
+    let window = adw::Window::new();
+    let parent = gtk::Label::new(None);
+    window.set_content(Some(&parent));
+    window.present();
+
+    let answered = Rc::new(Cell::new(false));
+    let a = answered.clone();
+    gcal_util_ask_recurrence_modification_type(&parent, &event, true, move |_, _| a.set(true));
+
+    let dialog = window.visible_dialog().and_downcast::<adw::AlertDialog>().expect("the dialog");
+
+    // Enter and Escape both pick the existing "close" (Cancel) response
+    assert_eq!(dialog.close_response(), "close");
+    assert_eq!(dialog.default_response().as_deref(), Some("close"));
+    assert!(dialog.has_response("close"));
+    assert!(!answered.get());
+
+    window.destroy();
+}
+
 /*********************************************************************************************************************/
 
 fn setlocale(locale: Option<&CStr>) -> Option<CString> {
@@ -236,6 +350,32 @@ fn test_first_weekday() {
         glib::g_message!(None::<&str>, "Testing locale {}", locale_name_str);
         assert_eq!(week_start_index, gcal_util_get_first_weekday_iso());
     }
+
+    // restore locale
+    setlocale(initial_locale.as_deref());
+}
+
+#[test]
+fn is_workday() {
+    init();
+
+    let initial_locale = setlocale(None);
+
+    // No known territory: Saturday and Sunday are the non-workdays
+    setlocale(Some(c"C.UTF-8")).expect("the C.UTF-8 locale");
+    let workdays: Vec<bool> = (1..=7).map(gcal_util_is_workday).collect();
+    assert_eq!(workdays, [true, true, true, true, true, false, false]);
+
+    // Iran rests on Thursday and Friday
+    if setlocale(Some(c"fa_IR.UTF-8")).is_some() {
+        let workdays: Vec<bool> = (1..=7).map(gcal_util_is_workday).collect();
+        assert_eq!(workdays, [true, true, true, false, false, true, true]);
+    } else {
+        glib::g_message!(None::<&str>, "Locale fa_IR.UTF-8 not installed. Skipping");
+    }
+
+    assert!(!gcal_util_is_workday(0));
+    assert!(!gcal_util_is_workday(8));
 
     // restore locale
     setlocale(initial_locale.as_deref());

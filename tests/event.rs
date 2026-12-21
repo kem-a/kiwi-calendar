@@ -316,6 +316,23 @@ fn event_date_create_tzid() {
 
 /*********************************************************************************************************************/
 
+// A zone libical does not know must not shift the event: the instant is stored in UTC
+#[test]
+fn event_date_offset_zone() {
+    init();
+
+    let event = create_event_for_string(STUB_EVENT).unwrap();
+
+    let tz = glib::TimeZone::from_offset(3600);
+    let datetime = glib::DateTime::new(&tz, 2018, 7, 14, 19, 0, 0.).unwrap();
+    event.set_date_start(&datetime);
+
+    let ical_string = event.component().get_icalcomponent().unwrap().as_ical_string().unwrap();
+    assert!(ical_string.contains("DTSTART:20180714T180000Z\r\n"), "{ical_string}");
+}
+
+/*********************************************************************************************************************/
+
 // Bug 171
 #[test]
 fn event_date_check_tz() {
@@ -486,4 +503,22 @@ fn event_schedule_equal() {
 
         // event_mod uses different recurrence now, don't add additional tests below
     }
+}
+
+/*********************************************************************************************************************/
+
+// Differences of more than 2^31 seconds must not wrap around
+#[test]
+fn event_compare_with_current_far_apart() {
+    init();
+
+    let near = create_event_for_string(event_string_for_date!(":19710101T000000Z", ":19710101T010000Z")).unwrap();
+    let far = create_event_for_string(event_string_for_date!(":21000101T000000Z", ":21000101T010000Z")).unwrap();
+
+    assert_eq!(far.compare_with_current(&near, 0), 1);
+    assert_eq!(near.compare_with_current(&far, 0), -1);
+
+    let now = utc(2200, 1, 1, 0, 0, 0.).to_unix();
+    assert_eq!(near.compare_with_current(&far, now), 1);
+    assert_eq!(far.compare_with_current(&near, now), -1);
 }

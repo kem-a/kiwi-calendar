@@ -55,10 +55,10 @@ fn i_cal_error(ical_error: eds::ffi::ICalErrorEnum) -> glib::Error {
 fn guess_file_encoding(contents: &[u8]) -> &'static str {
     let length = contents.len();
 
-    if length > 4 && contents[..4] == [0xFF, 0xFE, 0x00, 0x00] {
+    if length >= 4 && contents[..4] == [0xFF, 0xFE, 0x00, 0x00] {
         // UTF-32LE case
         "UTF-32LE"
-    } else if length > 4 && contents[..4] == [0x00, 0x00, 0xFE, 0xFF] {
+    } else if length >= 4 && contents[..4] == [0x00, 0x00, 0xFE, 0xFF] {
         // UTF-32BE case
         "UTF-32BE"
     } else if length > 2 && contents[..2] == [0xFF, 0xFE] {
@@ -141,5 +141,21 @@ pub async fn gcal_importer_import_file(file: &gio::File) -> Result<eds::ICalComp
     match handle.await {
         Ok(result) => result.map(eds::Handoff::into_inner),
         Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guess_file_encoding_from_bom() {
+        // A UTF-32 byte order mark is 4 bytes; a file can be just that.
+        assert_eq!(guess_file_encoding(&[0xFF, 0xFE, 0x00, 0x00]), "UTF-32LE");
+        assert_eq!(guess_file_encoding(&[0x00, 0x00, 0xFE, 0xFF]), "UTF-32BE");
+        assert_eq!(guess_file_encoding(&[0xFF, 0xFE, 0x00, 0x00, b'B', 0x00, 0x00, 0x00]), "UTF-32LE");
+        assert_eq!(guess_file_encoding(&[0xFF, 0xFE, b'B', 0x00]), "UTF-16LE");
+        assert_eq!(guess_file_encoding(&[0xFE, 0xFF, 0x00, b'B']), "UTF-16BE");
+        assert_eq!(guess_file_encoding(b"BEGIN:VCALENDAR"), "UTF-8");
     }
 }

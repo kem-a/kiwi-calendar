@@ -166,8 +166,7 @@ impl GcalTimer {
         self.0.default_duration.set(duration);
         if !self.is_running() {
             // nothing to do (not running)
-        } else if self.0.last_event.get() + duration < now {
-            // As in C: `duration` is in seconds, the timestamps in microseconds.
+        } else if self.0.last_event.get() + duration * 1_000_000 < now {
             set_ready_time(&self.0, 0);
         } else {
             schedule_next(&self.0);
@@ -222,5 +221,26 @@ mod tests {
         let context = glib::MainContext::default();
         while context.iteration(false) {}
         assert_eq!(hits.get(), 1);
+    }
+
+    #[test]
+    fn set_default_duration_reschedules() {
+        crate::testing::init();
+
+        let timer = GcalTimer::new(3600);
+        timer.start();
+
+        // 10 ms since the last event, less than the new 60 s: reschedule
+        let last_event = glib::monotonic_time() - 10_000;
+        timer.0.last_event.set(last_event);
+        timer.set_default_duration(60);
+        assert_eq!(timer.0.ready_time.get(), last_event + 60 * 1_000_000);
+
+        // 5 s since the last event, more than the new 2 s: fire now
+        timer.0.last_event.set(glib::monotonic_time() - 5_000_000);
+        timer.set_default_duration(2);
+        assert_eq!(timer.0.ready_time.get(), 0);
+
+        timer.stop();
     }
 }

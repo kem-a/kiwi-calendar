@@ -288,13 +288,12 @@ fn alarm_row_alarm_and_signals() {
 }
 
 #[gtk::test]
-fn alarm_trigger_minutes_seconds_bug() {
+fn alarm_trigger_minutes_with_seconds() {
     init();
 
-    // C bug kept for parity (docs/known-issues.md): non-zero seconds break the trigger minutes, so such an
-    // alarm matches no reminder button.
+    // Seconds do not break the minutes (C negated the unsigned seconds)
     let (event, alarm) = alarm_for_trigger("-P1DT1H5M10S");
-    assert_eq!(gcal_util_get_alarm_trigger_minutes(&event, &alarm), -71581283);
+    assert_eq!(gcal_util_get_alarm_trigger_minutes(&event, &alarm), 1505);
 }
 
 /*
@@ -342,7 +341,7 @@ fn reminders_section_event_set_cb() {
     let sensitive: Vec<bool> = alarm_buttons(&section).iter().map(|b| b.is_sensitive()).collect();
     assert_eq!(sensitive, [true, true, true, false, true, true, true, true, true, true]);
 
-    // An alarm with seconds matches no button (C bug kept for parity).
+    // An alarm of 1505 minutes matches no button
     let event = event_with_alarms(&["-P1DT1H5M10S"]);
     call_event_set_cb(&section, Some(&event));
     assert_eq!(listbox_rows(&section).len(), 2);

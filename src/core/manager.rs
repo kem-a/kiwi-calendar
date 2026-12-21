@@ -712,8 +712,7 @@ impl GcalManager {
             return None;
         }
 
-        load_source(self, &source);
-
+        // The registry's source-added loads it; loading here too gave two calendars
         source.dup_uid()
     }
 

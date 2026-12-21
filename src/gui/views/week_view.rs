@@ -19,7 +19,6 @@ use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::time::Duration;
 
-use glib::translate::ToGlibPtr;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -35,7 +34,7 @@ use crate::gui::views::week_hour_bar::GcalWeekHourBar;
 use crate::i18n::gettext;
 use crate::utils::date_time_utils::{
     gcal_date_time_compare_date, gcal_date_time_get_end_of_week, gcal_date_time_get_start_of_week,
-    gcal_date_time_week_equal,
+    gcal_date_time_week_equal, gcal_set_date_time,
 };
 use crate::utils::utils::{gcal_default_application, GCAL_MINUTES_PER_DAY};
 
@@ -44,32 +43,6 @@ const HEIGHT_DEFAULT: f64 = 2927.0;
 
 const MIN_ZOOM_LEVEL: f64 = 0.334;
 const MAX_ZOOM_LEVEL: f64 = 3.0;
-
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-fn set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: &glib::DateTime) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    if let Some(old) = slot.as_ref() {
-        let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
-        let new_ptr: *mut glib::ffi::GDateTime = new_date_time.to_glib_none().0;
-
-        // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-        let unchanged = old_ptr == new_ptr
-            || (old == new_date_time
-                && unsafe {
-                    glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                        == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-                });
-
-        if unchanged {
-            return false;
-        }
-    }
-
-    *slot = Some(new_date_time.clone());
-    true
-}
 
 mod imp {
     use super::*;
@@ -456,7 +429,7 @@ mod imp {
 
             let week_equal = gcal_date_time_week_equal(&self.current_date(), date);
 
-            if !set_date_time(&self.date, date) {
+            if !gcal_set_date_time(&self.date, Some(date)) {
                 return;
             }
 

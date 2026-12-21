@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use glib::subclass::Signal;
-use glib::translate::{from_glib, from_glib_full, ToGlibPtr};
+use glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene, pango};
@@ -33,18 +33,17 @@ use crate::gui::event_widget::GcalEventWidget;
 use crate::gui::event_widget_pool::GcalEventWidgetPool;
 use crate::gui::views::view::GcalViewExt;
 use crate::gui::views::week_view::GcalWeekView;
-use crate::gui::views::week_view_common::gcal_week_view_common_snapshot_hour_lines;
+use crate::gui::views::week_view_common::{gcal_week_view_common_snapshot_hour_lines, gcal_week_view_common_today_column};
 use crate::i18n::{c_format, ngettext};
 use crate::utils::date_time_utils::{
     gcal_date_time_get_days_in_month, gcal_date_time_get_end_of_week, gcal_date_time_get_start_of_week,
-    gcal_date_time_week_equal,
+    gcal_date_time_week_equal, gcal_set_date_time,
 };
 use crate::utils::gui_utils::{gcal_create_drop_target_widget, gcal_create_selection_widget};
 use crate::utils::utils::{
     gcal_aligned, gcal_default_application, gcal_util_ask_recurrence_modification_type,
     gcal_util_filter_children_by_uid_and_modtype, GCAL_N_WEEKDAYS,
 };
-use crate::weather::weather_info::GcalWeatherInfo;
 
 const G_LOG_DOMAIN: &str = "GcalWeekHeader";
 
@@ -69,48 +68,17 @@ fn cell_width(width: i32) -> f64 {
     (width as f32 / GCAL_N_WEEKDAYS as f32) as f64
 }
 
-/// The column under `x`; RTL counts from the right.
+/// The column under `x`, the nearest one outside the header; RTL counts from the right.
 fn column_at(x: f64, width: i32, ltr: bool) -> i32 {
-    let column_width = cell_width(width);
+    let column = (x / cell_width(width)).floor() as i32;
 
-    (if ltr { x / column_width } else { GCAL_N_WEEKDAYS as f64 - x / column_width }) as i32
-}
-
-fn date_month(month: i32) -> glib::DateMonth {
-    // SAFETY: from_glib maps every value, out of range ones to __Unknown.
-    unsafe { from_glib(month) }
+    (if ltr { column } else { GCAL_N_WEEKDAYS - 1 - column }).clamp(0, GCAL_N_WEEKDAYS - 1)
 }
 
 /// `g_utf8_strup()`, which has no safe binding (`to_uppercase()` ignores the locale).
 fn utf8_strup(s: &str) -> glib::GString {
     // SAFETY: `s` is valid UTF-8; the result is a newly allocated string.
     unsafe { from_glib_full(glib::ffi::g_utf8_strup(s.to_glib_none().0, -1)) }
-}
-
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-fn set_date_time(slot: &RefCell<Option<glib::DateTime>>, new_date_time: &glib::DateTime) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    if let Some(old) = slot.as_ref() {
-        let old_ptr: *mut glib::ffi::GDateTime = old.to_glib_none().0;
-        let new_ptr: *mut glib::ffi::GDateTime = new_date_time.to_glib_none().0;
-
-        // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-        let unchanged = old_ptr == new_ptr
-            || (old == new_date_time
-                && unsafe {
-                    glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                        == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-                });
-
-        if unchanged {
-            return false;
-        }
-    }
-
-    *slot = Some(new_date_time.clone());
-    true
 }
 
 /// `g_date_time_new_utc()` at 00:00 of the day of `dt`.
@@ -165,14 +133,10 @@ mod imp {
         pub(super) dnd_cell: Cell<i32>,
         pub(super) dnd_widget: RefCell<Option<gtk::Widget>>,
 
-        // Nullable weather infos for each day, starting with the first day of the week. C
-        // also keeps an icon per day, which is never set.
-        pub(super) weather_infos: RefCell<[Option<GcalWeatherInfo>; N_WEEKDAYS]>,
-
         // "activate" handlers of the event widgets, disconnected when they go back to the pool
         pub(super) activate_handlers: RefCell<HashMap<GcalEventWidget, Vec<glib::SignalHandlerId>>>,
 
-        // g_signal_connect_object() on the clock and the weather service
+        // g_signal_connect_object() on the clock
         pub(super) context_handlers: RefCell<Vec<(glib::WeakRef<glib::Object>, glib::SignalHandlerId)>>,
     }
 
@@ -329,53 +293,6 @@ mod imp {
                 .expect("a GtkGridLayoutChild")
         }
 
-        /* WeatherInfoDay methods */
-
-        fn add_weather_infos(&self, weather_infos: &[GcalWeatherInfo]) -> i32 {
-            let week_start_dt = gcal_date_time_get_start_of_week(&self.active_date());
-            let week_start = glib::Date::from_dmy(
-                week_start_dt.day_of_month() as u8,
-                date_month(week_start_dt.month()),
-                week_start_dt.year() as u16,
-            )
-            .expect("a valid date");
-
-            let mut consumed = 0;
-
-            for gwi in weather_infos {
-                let gwi_date = gwi.date();
-
-                let day_diff = week_start.days_between(&gwi_date);
-                if day_diff >= 0 && (day_diff as usize) < N_WEEKDAYS {
-                    self.weather_infos.borrow_mut()[day_diff as usize] = Some(gwi.clone());
-                    consumed += 1;
-                }
-            }
-
-            if consumed > 0 {
-                self.obj().queue_draw();
-            }
-
-            consumed
-        }
-
-        fn clear_weather_infos(&self) {
-            *self.weather_infos.borrow_mut() = Default::default();
-
-            self.obj().queue_draw();
-        }
-
-        pub(super) fn update_weather_infos(&self) {
-            let context = gcal_default_application().context();
-
-            self.clear_weather_infos();
-
-            let service = context.weather_service();
-
-            let weather_infos = service.weather_infos();
-            self.add_weather_infos(&weather_infos);
-        }
-
         /* Event activation methods */
 
         fn set_up_event_widget(&self, widget: &GcalEventWidget) {
@@ -402,14 +319,8 @@ mod imp {
         fn get_today_column(&self) -> i32 {
             let today = glib::DateTime::now_local().expect("current local time");
             let week_start = gcal_date_time_get_start_of_week(&self.active_date());
-            let days_diff = (today.difference(&week_start).as_microseconds() / G_TIME_SPAN_DAY) as i32;
 
-            // Today is out of range
-            if today < week_start || days_diff > GCAL_N_WEEKDAYS {
-                return -1;
-            }
-
-            days_diff
+            gcal_week_view_common_today_column(&today, &week_start)
         }
 
         fn add_event_to_weekday(&self, event: &GcalEvent, weekday: i32) -> i32 {
@@ -845,6 +756,17 @@ mod imp {
                 self.move_events_at_column(MoveDirection::Up, weekday as i32, event_position as i32);
             }
 
+            // Show the events that an overflow, now gone, hid
+            let mut child = self.grid.first_child();
+            while let Some(c) = child {
+                if c.is::<GcalEventWidget>() {
+                    let layout_child = self.grid_child(&c);
+                    c.set_visible(self.is_event_visible(layout_child.column(), layout_child.row() - 1));
+                }
+
+                child = c.next_sibling();
+            }
+
             // Check if we eventually can merge events
             self.check_mergeable_events();
 
@@ -1250,22 +1172,13 @@ mod imp {
             let weak = obj.downgrade();
             let handler = clock.connect_day_changed(move |_| {
                 if let Some(obj) = weak.upgrade() {
+                    obj.imp().update_title();
                     obj.queue_draw();
                 }
             });
             self.add_context_handler(&clock, handler);
 
-            let weather_service = context.weather_service();
-            let weak = obj.downgrade();
-            let handler = weather_service.connect_weather_changed(move |_| {
-                if let Some(obj) = weak.upgrade() {
-                    obj.imp().update_weather_infos();
-                }
-            });
-            self.add_context_handler(&weather_service, handler);
-
             self.update_title();
-            self.update_weather_infos();
         }
 
         fn dispose(&self) {
@@ -1393,11 +1306,11 @@ impl GcalWeekHeader {
         let imp = self.imp();
 
         if gcal_date_time_week_equal(&imp.active_date(), date) {
-            set_date_time(&imp.active_date, date);
+            gcal_set_date_time(&imp.active_date, Some(date));
             return;
         }
 
-        if !set_date_time(&imp.active_date, date) {
+        if !gcal_set_date_time(&imp.active_date, Some(date)) {
             return;
         }
 
@@ -1405,8 +1318,6 @@ impl GcalWeekHeader {
         self.queue_draw();
 
         imp.update_unchanged_events(&imp.active_date());
-
-        imp.update_weather_infos();
     }
 
     pub fn can_expand(&self) -> bool {
@@ -1441,7 +1352,6 @@ impl GcalWeekHeader {
         self.queue_draw();
 
         imp.update_unchanged_events(&imp.active_date());
-        imp.update_weather_infos();
     }
 
     pub fn connect_event_activated<F: Fn(&Self, &GcalEventWidget) + 'static>(&self, f: F) -> glib::SignalHandlerId {
@@ -1467,10 +1377,17 @@ mod tests {
         assert_eq!(column_at(100.0, 700, true), 1);
         assert_eq!(column_at(650.0, 700, true), 6);
 
-        // RTL counts from the right; x = 0 gives 7, as in C
+        // RTL counts from the right
         assert_eq!(column_at(650.0, 700, false), 0);
         assert_eq!(column_at(50.0, 700, false), 6);
-        assert_eq!(column_at(0.0, 700, false), 7);
+        assert_eq!(column_at(0.0, 700, false), 6);
+        assert_eq!(column_at(100.0, 700, false), 5);
+
+        // A drag past the edges stays on the nearest column
+        assert_eq!(column_at(-150.0, 700, true), 0);
+        assert_eq!(column_at(750.0, 700, true), 6);
+        assert_eq!(column_at(-150.0, 700, false), 6);
+        assert_eq!(column_at(750.0, 700, false), 0);
 
         // float precision, as in C
         assert_eq!(cell_width(100), (100.0f32 / 7.0f32) as f64);

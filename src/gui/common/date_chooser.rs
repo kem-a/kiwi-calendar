@@ -35,7 +35,7 @@ use crate::gui::event_widget::GcalEventWidget;
 use crate::gui::gizmo::GcalGizmo;
 use crate::gui::views::view::{GcalView, GcalViewExt, GcalViewImpl};
 use crate::i18n::pgettext;
-use crate::utils::date_time_utils::gcal_date_time_compare_date;
+use crate::utils::date_time_utils::{gcal_date_time_compare_date, gcal_date_time_unchanged};
 use crate::utils::utils::{gcal_default_application, gcal_util_get_month_name, GCAL_N_WEEKDAYS};
 
 const ROWS: usize = 6;
@@ -99,30 +99,6 @@ fn leap(year: u32) -> usize {
 /// `g_date_time_new_local()` for dates the chooser computed itself.
 fn new_local(year: i32, month: i32, day: i32) -> glib::DateTime {
     glib::DateTime::from_local(year, month, day, 0, 0, 0.0).expect("a valid local date")
-}
-
-/// `g_set_date_time()`: the value is unchanged when it is the same instant with the same
-/// timezone abbreviation (compared by pointer, as GLib does).
-fn set_date_time(slot: &RefCell<glib::DateTime>, new_date_time: &glib::DateTime) -> bool {
-    let mut slot = slot.borrow_mut();
-
-    let old_ptr: *mut glib::ffi::GDateTime = slot.to_glib_none().0;
-    let new_ptr: *mut glib::ffi::GDateTime = new_date_time.to_glib_none().0;
-
-    // SAFETY: both pointers are valid GDateTimes borrowed for this call.
-    let unchanged = old_ptr == new_ptr
-        || (*slot == *new_date_time
-            && unsafe {
-                glib::ffi::g_date_time_get_timezone_abbreviation(old_ptr)
-                    == glib::ffi::g_date_time_get_timezone_abbreviation(new_ptr)
-            });
-
-    if unchanged {
-        return false;
-    }
-
-    *slot = new_date_time.clone();
-    true
 }
 
 /// 0 == sunday
@@ -999,9 +975,10 @@ mod imp {
             let (y1, m1, _) = self.date.borrow().ymd();
             let (y2, m2, d2) = date.ymd();
 
-            if !set_date_time(&self.date, date) {
+            if gcal_date_time_unchanged(&self.date.borrow(), date) {
                 return;
             }
+            self.date.replace(date.clone());
 
             self.combined_choice.set_value(encode_combined_choice_value(y2, m2, d2));
 

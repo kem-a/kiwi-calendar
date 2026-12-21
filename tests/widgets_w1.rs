@@ -516,13 +516,14 @@ fn week_header_events() {
         assert_eq!(scrolled_window.max_content_height(), -1);
         measure_and_allocate(&header, 700, 300);
 
-        // Removing G drops the label; F stays hidden, as in C (nothing re-shows it)
+        // Removing G drops the label and shows F again
         store.remove(8);
         assert_eq!(store.n_items(), 8);
         assert!(overflow_labels(&header).is_empty());
         assert!(!header.can_expand());
         assert_eq!(can_expand_notify.get(), 2);
         assert!(event_widgets_of(&header, "G").is_empty());
+        assert!(event_widgets_of(&header, "F")[0].get_visible());
 
         // Removing D moves C and T up, and T's two widgets merge
         store.remove(1);
@@ -533,7 +534,7 @@ fn week_header_events() {
                 s("B", 5, 1, 2, true),
                 s("C", 2, 1, 1, true),
                 s("E", 4, 2, 1, true),
-                s("F", 4, 3, 1, false),
+                s("F", 4, 3, 1, true),
                 s("T", 3, 1, 2, true),
             ]
         );
@@ -587,6 +588,29 @@ fn week_header_change_week() {
 }
 
 #[gtk::test]
+fn week_header_day_changed() {
+    init();
+
+    with_application(|| {
+        let header = glib::Object::new::<GcalWeekHeader>();
+        let now = glib::DateTime::now_local().unwrap();
+        header.set_date(&now);
+
+        let today_column = (now.day_of_week() % 7) as usize;
+        let (name, number) = title_labels(&header).remove(today_column);
+        assert!(name.has_css_class("accent"));
+
+        // Titles left from the previous day
+        name.remove_css_class("accent");
+        number.set_label("");
+
+        gcal_default_application().context().clock().emit_by_name::<()>("day-changed", &[]);
+        assert!(name.has_css_class("accent"));
+        assert_eq!(number.label(), now.day_of_month().to_string());
+    });
+}
+
+#[gtk::test]
 fn week_header_drop_target() {
     init();
 
@@ -610,6 +634,14 @@ fn week_header_drop_target() {
 
         drop_target.emit_by_name::<()>("leave", &[]);
         assert!(!dnd_widget.get_visible());
+
+        // RTL: the highlight still follows the pointer (the drop swaps the column)
+        header.set_direction(gtk::TextDirection::Rtl);
+        drop_target.emit_by_name::<gdk::DragAction>("motion", &[&650.0f64, &10.0f64]);
+        measure_and_allocate(&header, 700, 120);
+        assert_eq!(bounds(&dnd_widget, &header).0, 600);
+        drop_target.emit_by_name::<()>("leave", &[]);
+        header.set_direction(gtk::TextDirection::Ltr);
 
         // Only event widgets are accepted; an event without a calendar is not saved
         let text = glib::BoxedValue("text".to_value());
@@ -759,15 +791,30 @@ fn week_view_header_selection_creates_event() {
         assert_eq!(motion.propagation_phase(), gtk::PropagationPhase::None);
 
         let week_start = gcal_date_time_get_start_of_week(&view.date());
-        let created = created.borrow();
-        assert_eq!(created.len(), 1);
-        let (range, _x, y) = &created[0];
-        assert_eq!(range.start(), week_start.add_days(1).unwrap());
-        assert_eq!(range.end(), week_start.add_days(4).unwrap());
-        assert_eq!(*y, header.height() as f64);
+        {
+            let created = created.borrow();
+            assert_eq!(created.len(), 1);
+            let (range, _x, y) = &created[0];
+            assert_eq!(range.start(), week_start.add_days(1).unwrap());
+            assert_eq!(range.end(), week_start.add_days(4).unwrap());
+            assert_eq!(*y, header.height() as f64);
+        }
 
         header.clear_marks();
         assert!(!selection.get_visible());
+
+        // RTL: the left edge is the last day, the next column the day before it
+        header.set_direction(gtk::TextDirection::Rtl);
+        click.emit_by_name::<()>("pressed", &[&1i32, &0.0f64, &10.0f64]);
+        click.emit_by_name::<()>("released", &[&1i32, &(column_width * 1.5), &10.0f64]);
+        {
+            let created = created.borrow();
+            assert_eq!(created.len(), 2);
+            let (range, _, _) = &created[1];
+            assert_eq!(range.start(), week_start.add_days(5).unwrap());
+            assert_eq!(range.end(), week_start.add_days(7).unwrap());
+        }
+        header.clear_marks();
     });
 }
 

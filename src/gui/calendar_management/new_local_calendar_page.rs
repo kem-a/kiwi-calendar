@@ -116,11 +116,12 @@ mod imp {
             let context = gcal_default_application().context();
             let manager = context.manager();
 
-            // Commit each new remote source
-            let local_source = this.imp().local_source.borrow().clone();
+            // Commit the new source once; nothing is left to add
+            let local_source = this.imp().local_source.take();
             if let Some(local_source) = local_source {
                 manager.save_source(&local_source);
             }
+            this.imp().update_add_button();
 
             this.switch_page("calendars", None);
         }

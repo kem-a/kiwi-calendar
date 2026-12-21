@@ -26,6 +26,8 @@ use crate::gui::common::calendar_row::GcalCalendarRow;
 // Keys of the widgets C stores on each list item with g_object_set_data().
 const BOX_KEY: &str = "box";
 const CHECKMARK_KEY: &str = "checkmark";
+// The calendar row of the bound item, removed again on unbind.
+const CALENDAR_ROW_KEY: &str = "gcal-calendar-combo-row-calendar-row";
 // Stands in for g_signal_handlers_disconnect_by_func (row, on_calendar_selected_cb, item).
 const SELECTED_HANDLER_KEY: &str = "gcal-calendar-combo-row-selected-handler";
 
@@ -98,6 +100,8 @@ mod imp {
             let calendar_row = GcalCalendarRow::new(&data);
 
             box_.insert_child_after(&calendar_row, None::<&gtk::Widget>);
+            // SAFETY: only read back as a GcalCalendarRow in calendar_item_unbind_cb.
+            unsafe { item.set_data(CALENDAR_ROW_KEY, calendar_row) };
 
             let popup = box_.ancestor(gtk::Popover::static_type());
             if popup.is_some_and(|popup| popup.is_ancestor(row)) {
@@ -128,6 +132,11 @@ mod imp {
             // SAFETY: set in calendar_item_bind_cb as a SignalHandlerId.
             if let Some(handler) = unsafe { item.steal_data::<glib::SignalHandlerId>(SELECTED_HANDLER_KEY) } {
                 this.disconnect(handler);
+            }
+
+            // SAFETY: set in calendar_item_bind_cb as a GcalCalendarRow.
+            if let Some(calendar_row) = unsafe { item.steal_data::<GcalCalendarRow>(CALENDAR_ROW_KEY) } {
+                calendar_row.unparent();
             }
         }
     }
@@ -206,11 +215,10 @@ impl GcalCalendarComboRow {
             let aux = model.item(i);
             if aux.as_ref() == calendar.map(|c| c.upcast_ref::<glib::Object>()) {
                 self.set_selected(i);
+                self.notify("calendar");
                 break;
             }
         }
-
-        self.notify("calendar");
     }
 }
 

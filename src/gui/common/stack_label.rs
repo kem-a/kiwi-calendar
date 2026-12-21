@@ -82,7 +82,10 @@ mod imp {
     impl WidgetImpl for GcalStackLabel {
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             if orientation == gtk::Orientation::Horizontal {
-                (self.width.get(), self.width.get(), -1, -1)
+                // A label wider than the computed ones gets its own width
+                let (_, label_natural_width, _, _) = self.label.measure(orientation, for_size);
+                let width = self.width.get().max(label_natural_width);
+                (width, width, -1, -1)
             } else {
                 let (minimum, natural, _, _) = self.label.measure(orientation, for_size);
                 (minimum, natural, -1, -1)
@@ -92,9 +95,7 @@ mod imp {
         fn size_allocate(&self, _width: i32, height: i32, baseline: i32) {
             let (_, label_natural_width, _, _) = self.label.measure(gtk::Orientation::Horizontal, height);
 
-            assert!(self.width.get() >= label_natural_width);
-
-            self.label.allocate(self.width.get(), height, baseline, None);
+            self.label.allocate(self.width.get().max(label_natural_width), height, baseline, None);
         }
     }
 

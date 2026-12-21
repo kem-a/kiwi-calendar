@@ -59,6 +59,66 @@ fn g_strstrip(s: &str) -> &str {
     s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
 }
 
+/// Whether a GtkLabel can show `markup`: Pango markup, plus the `<a>` links GtkLabel handles
+/// itself (an href, and optionally a title and class).
+fn is_label_markup(markup: &str) -> bool {
+    let mut pango_markup = String::with_capacity(markup.len());
+    let mut rest = markup;
+
+    while let Some(start) = rest.find("<a") {
+        pango_markup.push_str(&rest[..start]);
+        let mut tag = &rest[start + 2..];
+
+        // Other tags starting with "a" are left to Pango
+        if !tag.starts_with(|c: char| c == '>' || c.is_whitespace()) {
+            pango_markup.push_str("<a");
+            rest = tag;
+            continue;
+        }
+
+        let mut has_href = false;
+        loop {
+            tag = tag.trim_start();
+            if let Some(after) = tag.strip_prefix('>') {
+                rest = after;
+                break;
+            }
+
+            let Some((name, value)) = tag.split_once('=') else {
+                return false;
+            };
+            let value = value.trim_start();
+            let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+                return false;
+            };
+            let Some((value, after)) = value[1..].split_once(quote) else {
+                return false;
+            };
+
+            // Values are text: no tags, and "&" only in entities
+            if value.contains('<') || gtk::pango::parse_markup(value, '\0').is_err() {
+                return false;
+            }
+
+            match name.trim_end() {
+                "href" => has_href = true,
+                "title" | "class" => {}
+                _ => return false,
+            }
+
+            tag = after;
+        }
+
+        if !has_href {
+            return false;
+        }
+        pango_markup.push_str("<span>");
+    }
+    pango_markup.push_str(rest);
+
+    gtk::pango::parse_markup(&pango_markup.replace("</a>", "</span>"), '\0').is_ok()
+}
+
 /// `SOUP_HTTP_URI_FLAGS | G_URI_FLAGS_PARSE_RELAXED`
 fn http_uri_flags() -> glib::UriFlags {
     glib::UriFlags::from_bits_truncate(soup::ffi::SOUP_HTTP_URI_FLAGS as u32) | glib::UriFlags::PARSE_RELAXED
@@ -381,19 +441,20 @@ mod imp {
         fn set_up_location_label(&self) {
             let event = self.event.borrow().clone().expect("GcalEventPopover has an event");
             let location = event.location();
-            let mut location = g_strstrip(&location).to_owned();
+            let location = g_strstrip(&location);
+            // The location is plain text
+            let mut markup = glib::markup_escape_text(location).to_string();
 
-            if glib::Uri::parse(&location, http_uri_flags()).is_ok() {
-                // As in C, the location goes into the markup unescaped
-                let string = format!("<a href=\"{location}\">{location}</a>");
+            if glib::Uri::parse(location, http_uri_flags()).is_ok() {
+                let string = format!("<a href=\"{markup}\">{markup}</a>");
 
-                self.add_meeting(&location);
+                self.add_meeting(location);
 
-                location = string;
+                markup = string;
             }
 
-            self.location_box.set_visible(!location.is_empty() && !self.meetings_box.is_visible());
-            self.location_label.set_markup(&location);
+            self.location_box.set_visible(!markup.is_empty() && !self.meetings_box.is_visible());
+            self.location_label.set_markup(&markup);
         }
 
         fn set_up_description_label(&self) {
@@ -408,7 +469,12 @@ mod imp {
             // "&nbsp;" becomes a no-break space, as in C
             let string = description.replace("<br>", "\n").replace("&nbsp;", "\u{a0}");
 
-            self.description_label.set_markup(&string);
+            // HTML descriptions keep their markup and links; plain text with "<" or "&" is escaped
+            if is_label_markup(&string) {
+                self.description_label.set_markup(&string);
+            } else {
+                self.description_label.set_markup(&glib::markup_escape_text(&string));
+            }
             self.description_scrolled_window.set_visible(!string.is_empty());
         }
 
@@ -451,14 +517,15 @@ mod imp {
                 return;
             };
 
-            // As in C, the result is ignored
-            let _ = file.replace_contents(
+            if let Err(error) = file.replace_contents(
                 contents.as_bytes(),
                 None,
                 false,
                 gio::FileCreateFlags::REPLACE_DESTINATION,
                 gio::Cancellable::NONE,
-            );
+            ) {
+                glib::g_warning!(G_LOG_DOMAIN, "Error saving file: {}", error.message());
+            }
         }
     }
 
@@ -619,5 +686,22 @@ mod tests {
         let day = glib::DateTime::from_local(2024, 3, 1, 0, 10, 0.0).unwrap();
         assert_eq!(get_number_of_days_from_today(&now, &day), 2);
         assert_eq!(get_number_of_days_from_today(&day, &now), -2);
+    }
+
+    #[test]
+    fn label_markup() {
+        assert!(is_label_markup("Plain text"));
+        assert!(is_label_markup("<b>Bold</b> &amp; <i>italic</i>\nNext line"));
+        assert!(is_label_markup("See <a href=\"https://example.com/?a=1&amp;b=2\" title=\"x\">notes</a>"));
+
+        // Plain text with markup characters, unknown tags and links GtkLabel rejects
+        assert!(!is_label_markup("a < b & c"));
+        assert!(!is_label_markup("R&D"));
+        assert!(!is_label_markup("<ul><li>Item</li></ul>"));
+        assert!(!is_label_markup("<a>no link</a>"));
+        assert!(!is_label_markup("<a href=\"https://example.com\""));
+        assert!(!is_label_markup("<a href=\"https://example.com/?a=1&b=2\">notes</a>"));
+        assert!(!is_label_markup("<a href=\"https://example.com\" target=\"_blank\">notes</a>"));
+        assert!(!is_label_markup("<a title=\"x\">notes</a>"));
     }
 }

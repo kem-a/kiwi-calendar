@@ -514,6 +514,8 @@ mod imp {
             }
 
             // Figure out which blocks will be visible
+            let mut visible_blocks = [0u32; N_WEEKDAYS];
+
             for cell in 0..N_WEEKDAYS {
                 for block in &blocks_per_day[cell] {
                     if block.cell != cell {
@@ -522,10 +524,11 @@ mod imp {
 
                     // Will this block be visible in all cells it spans?
                     for block_cell in cell..cell + block.length {
-                        // C bug kept for parity: the gap is multiplied by the weekday index,
-                        // not by the number of events in the cell
+                        // One gap above each visible block
                         let available_height = if cell_will_overflow[block_cell] {
-                            content_height[block_cell].wrapping_sub(block_cell as u32 * EVENT_VERTICAL_GAP as u32) as i32
+                            content_height[block_cell]
+                                .wrapping_sub(visible_blocks[block_cell].wrapping_mul(EVENT_VERTICAL_GAP as u32))
+                                as i32
                         } else {
                             combined_height[block_cell] as i32
                         };
@@ -538,6 +541,7 @@ mod imp {
                             content_height[block_cell] = content_height[block_cell].wrapping_sub(block.height.get() as u32);
                             combined_height[block_cell] =
                                 combined_height[block_cell].wrapping_sub(block.height.get() as u32);
+                            visible_blocks[block_cell] += 1;
                         } else {
                             overflows[block_cell] += 1;
                         }
@@ -651,11 +655,9 @@ mod imp {
                     }
                 }
 
-                // An event listed twice replaces its blocks; C frees them, unparenting their widgets
-                if let Some(old_blocks) = layout_blocks.insert(event, blocks) {
-                    for block in old_blocks {
-                        block.child.widget.unparent();
-                    }
+                // An event listed twice replaces its blocks; their widgets go back to the pool
+                if let Some(old_blocks) = layout_blocks.insert(event.clone(), blocks) {
+                    event_widgets.entry(event).or_default().extend(old_blocks.into_iter().map(|block| block.child));
                 }
             }
 
@@ -981,7 +983,8 @@ mod imp {
                         };
                         let end_cell = start_cell + block.length as i32;
                         let header_height = day_cells[block.cell].header_height();
-                        let spacing = ((cell_y[block.cell] / block_height as f64 - 1.0) * EVENT_VERTICAL_GAP as f64) as i32;
+                        // One gap per block above
+                        let spacing = (cell_y[block.cell] / block_height as f64 * EVENT_VERTICAL_GAP as f64) as i32;
 
                         let x = (start_cell as f64 * cell_width - if is_ltr { 0 } else { SEPARATOR_OFFSET } as f64).round()
                             as i32;
@@ -1104,7 +1107,9 @@ impl GcalMonthViewRow {
 
         let data = self.imp().create_focus_event_data(widget);
 
-        let cell = self.cell_at_x(data.normalized_x.abs() as f64);
+        // In RTL the focal x is the right edge, the first pixel of the next cell
+        let x = data.normalized_x.abs() - if self.direction() == gtk::TextDirection::Rtl { 1 } else { 0 };
+        let cell = self.cell_at_x(x as f64);
 
         // C passes NULL to gtk_widget_grab_focus() when there is no cell
         cell.is_some_and(|cell| cell.grab_focus())

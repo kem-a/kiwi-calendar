@@ -244,7 +244,7 @@ pub fn gcal_util_format_utc_offset(offset: i64) -> glib::GString {
     }
 }
 
-/// Minutes before the event the alarm triggers, or -1.
+/// Minutes before the event the alarm triggers (negative after the start), or -1.
 pub fn gcal_util_get_alarm_trigger_minutes(event: &GcalEvent, alarm: &eds::ECalComponentAlarm) -> i32 {
     // We only support alarms relative to the start date, and solely
     // ignore whetever different it may be.
@@ -255,26 +255,19 @@ pub fn gcal_util_get_alarm_trigger_minutes(event: &GcalEvent, alarm: &eds::ECalC
         return -1;
     };
 
+    // A negative trigger is before the start
     let (days, hours, minutes, seconds) = trigger.get_duration().map_or((0, 0, 0, 0), |duration| {
+        let sign = if duration.is_neg() { -1 } else { 1 };
         (
-            duration.get_days() + duration.get_weeks() * GCAL_N_WEEKDAYS as u32,
-            duration.get_hours(),
-            duration.get_minutes(),
-            duration.get_seconds(),
+            sign * (duration.get_days() + duration.get_weeks() * GCAL_N_WEEKDAYS as u32) as i32,
+            sign * duration.get_hours() as i32,
+            sign * duration.get_minutes() as i32,
+            sign * duration.get_seconds() as i32,
         )
     });
 
-    // C negates the unsigned values. Days, hours and minutes become negative ints, but the
-    // seconds go to a double as 2^32 - seconds (C bug kept for parity).
     let date_start = event.date_start();
-    let alarm_dt = date_start.add_full(
-        0,
-        0,
-        days.wrapping_neg() as i32,
-        hours.wrapping_neg() as i32,
-        minutes.wrapping_neg() as i32,
-        seconds.wrapping_neg() as f64,
-    );
+    let alarm_dt = date_start.add_full(0, 0, days, hours, minutes, seconds as f64);
 
     alarm_dt.map_or(0, |alarm_dt| date_start.difference(&alarm_dt).as_minutes() as i32)
 }
@@ -318,10 +311,8 @@ pub fn gcal_util_is_workday(day: u32) -> bool {
 
     let mut no_work_days = GcalWeekDay::SATURDAY | GcalWeekDay::SUNDAY;
 
-    // C bug kept for parity: GcalWeekDay starts at MONDAY = 1 << 0, but the test below is
-    // 1 << day, so each day is checked against the next day's flag (Friday reads SATURDAY,
-    // Saturday reads SUNDAY, Sunday reads no flag).
-    let is_workday = |no_work_days: GcalWeekDay| no_work_days.bits() & (1 << day) == 0;
+    // GcalWeekDay starts at MONDAY = 1 << 0
+    let is_workday = |no_work_days: GcalWeekDay| no_work_days.bits() & (1 << (day - 1)) == 0;
 
     // SAFETY: a NULL locale only queries the current one.
     let locale = unsafe { libc::setlocale(libc::LC_TIME, std::ptr::null()) };
@@ -472,24 +463,16 @@ const GOOGLE_DELIMITER: &str =
 const TEAMS_DELIMITER: &str =
     "________________________________________________________________________________";
 
-// C bugs kept for parity in both sections: the byte offset of the first delimiter is passed
-// to g_utf8_substring() as a character count.
 fn gcal_util_extract_google_section(description: &str) -> Option<(glib::GString, Option<glib::GString>)> {
     let first_delimiter = description.find(GOOGLE_DELIMITER)?;
 
     let delimiter_len = GOOGLE_DELIMITER.len();
     let google_section = &description[first_delimiter + delimiter_len..];
-    google_section.find(GOOGLE_DELIMITER)?;
+    let google_section_len = google_section.find(GOOGLE_DELIMITER)?;
 
-    let actual_description = utf8_prefix(description, first_delimiter);
+    let actual_description = description[..first_delimiter].into();
 
-    // C bug kept for parity: the search length is the text before the section minus the
-    // delimiter length, unbounded when negative.
-    let meet_url_start = strstr_len(
-        google_section,
-        first_delimiter as isize - delimiter_len as isize,
-        "https://meet.google.com",
-    );
+    let meet_url_start = strstr_len(google_section, google_section_len as isize, "https://meet.google.com");
     let meeting_url =
         meet_url_start.map(|start| utf8_prefix(&google_section[start..], "https://meet.google.com/xxx-xxxx-xxx".len()));
 
@@ -503,7 +486,7 @@ fn gcal_util_extract_teams_section(description: &str) -> Option<(glib::GString, 
     let teams_section = &description[first_delimiter + delimiter_len..];
     let last_delimiter = first_delimiter + delimiter_len + teams_section.find(TEAMS_DELIMITER)?;
 
-    let actual_description = utf8_prefix(description, first_delimiter);
+    let actual_description = description[..first_delimiter].into();
 
     let meet_url_start = strstr_len(
         teams_section,
@@ -514,7 +497,7 @@ fn gcal_util_extract_teams_section(description: &str) -> Option<(glib::GString, 
         let url = &teams_section[start..];
         // Undefined in C without a newline after the URL; take the rest of the text
         let end = url[1..].find('\n').map_or(url.len(), |i| i + 1);
-        utf8_prefix(url, end)
+        url[..end].into()
     });
 
     Some((actual_description, meeting_url))
@@ -561,9 +544,8 @@ pub fn gcal_util_ask_recurrence_modification_type<F: FnOnce(&GcalEvent, GcalRecu
         dialog.add_response("all-events", &gettext("_All Events"));
     }
 
-    // C sets "cancel", a response that does not exist ("close" does), kept for parity
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    dialog.set_default_response(Some("close"));
+    dialog.set_close_response("close");
 
     let event = event.clone();
     dialog.choose(Some(parent), gio::Cancellable::NONE, move |response| {
