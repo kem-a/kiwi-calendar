@@ -180,6 +180,11 @@ if [ -d /usr/share/libgweather-4 ]; then
     cp -r /usr/share/libgweather-4 "$APPDIR/share/"
 fi
 
+# ── Bundle third-party licenses ─────────────────────────────────────
+# Last step before packing: it lists everything now in the AppDir and
+# fails on a bundled binary that does not come from a package.
+bash scripts/bundled-licenses.sh "$APPDIR" "$QS"
+
 # ── Create AppImage ─────────────────────────────────────────────────
 "$QS" --make-appimage
 

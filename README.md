@@ -11,7 +11,8 @@ the code was ported from C to Rust.
 
 Kiwi Calendar is free software under the GNU General Public License, version 3
 or later. See [COPYING](COPYING). The copyright notices of the original
-authors are kept in the source files.
+authors are kept in the source files. The icons come from GNOME Calendar; see
+[data/icons/ICONS-NOTICE.txt](data/icons/ICONS-NOTICE.txt) for their authors and license.
 
 ## Building
 

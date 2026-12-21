@@ -72,6 +72,7 @@ install:
 	    $(DESTDIR)$(DATADIR)/locale/$$l/LC_MESSAGES/$(NAME).mo; done
 	install -Dm644 COPYING $(LICENSEDIR)/COPYING
 	install -Dm644 $(THIRD_PARTY) $(LICENSEDIR)/THIRD-PARTY-LICENSES.txt
+	install -Dm644 data/icons/ICONS-NOTICE.txt $(LICENSEDIR)/ICONS-NOTICE.txt
 	[ -n "$(DESTDIR)" ] || glib-compile-schemas $(SCHEMAS)
 	[ -n "$(DESTDIR)" ] || gtk-update-icon-cache -qtf $(DATADIR)/icons/hicolor || true
 
@@ -83,7 +84,7 @@ uninstall:
 	  $(DESTDIR)$(DATADIR)/dbus-1/services/$(APP_ID).service \
 	  $(ICONS:%=$(DESTDIR)$(DATADIR)/icons/%) \
 	  $(LANGS:%=$(DESTDIR)$(DATADIR)/locale/%/LC_MESSAGES/$(NAME).mo) \
-	  $(LICENSEDIR)/COPYING $(LICENSEDIR)/THIRD-PARTY-LICENSES.txt
+	  $(LICENSEDIR)/COPYING $(LICENSEDIR)/THIRD-PARTY-LICENSES.txt $(LICENSEDIR)/ICONS-NOTICE.txt
 	-rmdir $(LICENSEDIR)
 	[ -n "$(DESTDIR)" ] || glib-compile-schemas $(SCHEMAS)
 	[ -n "$(DESTDIR)" ] || gtk-update-icon-cache -qtf $(DATADIR)/icons/hicolor || true
