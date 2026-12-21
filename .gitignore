@@ -11,3 +11,4 @@ squashfs-root/
 *.goutputstream*
 .flatpak-builder
 docs/
+samples/

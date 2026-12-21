@@ -255,6 +255,21 @@ mod imp {
             }
         }
 
+        // Hides the sidebar on collapse and shows it again on uncollapse, animated. Until
+        // constructed() pins it, the unpinned sidebar does this itself without animation.
+        #[template_callback]
+        fn on_split_view_collapsed_changed(split_view: &adw::OverlaySplitView, _pspec: &glib::ParamSpec, _window: &super::GcalWindow) {
+            if split_view.is_pin_sidebar() {
+                show_sidebar_unless_collapsed(split_view);
+            }
+        }
+
+        // The narrow layout has no sidebar button, so an open overlay sidebar is closed
+        #[template_callback]
+        fn on_narrow_breakpoint_applied(_breakpoint: &adw::Breakpoint, window: &super::GcalWindow) {
+            show_sidebar_unless_collapsed(&window.imp().split_view);
+        }
+
         #[template_callback]
         fn on_breakpoint_changed(_object: &glib::Object, _pspec: &glib::ParamSpec, window: &super::GcalWindow) {
             let imp = window.imp();
@@ -927,6 +942,15 @@ mod imp {
 
             self.drop_overlay.set_drop_target(&self.drop_target);
 
+            // Pinned once laid out, so the sidebar does not animate into its first state
+            self.split_view.add_tick_callback(|split_view, _| {
+                if split_view.width() == 0 {
+                    return glib::ControlFlow::Continue;
+                }
+                split_view.set_pin_sidebar(true);
+                glib::ControlFlow::Break
+            });
+
             let window = obj.downgrade();
             self.event_editor.connect_closed(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -1077,6 +1101,25 @@ fn window_view(value: i32) -> GcalWindowView {
 fn time_direction(view: Option<gtk::Widget>) -> gtk::Orientation {
     view.and_downcast::<GcalView>()
         .map_or(gtk::Orientation::Vertical, |view| view.time_direction())
+}
+
+/// Shows the sidebar unless the split view is collapsed, animated. AdwBreakpointBin unmaps its
+/// child while it switches breakpoints, and an unmapped split view skips the animation, so this
+/// waits for the split view to be mapped again.
+fn show_sidebar_unless_collapsed(split_view: &adw::OverlaySplitView) {
+    if split_view.is_mapped() {
+        split_view.set_show_sidebar(!split_view.is_collapsed());
+        return;
+    }
+
+    let handler = Rc::new(RefCell::new(None));
+    let h = handler.clone();
+    *handler.borrow_mut() = Some(split_view.connect_map(move |split_view| {
+        split_view.set_show_sidebar(!split_view.is_collapsed());
+        if let Some(id) = h.take() {
+            split_view.disconnect(id);
+        }
+    }));
 }
 
 fn find_first_focusable_widget(widget: &gtk::Widget) -> gtk::Widget {

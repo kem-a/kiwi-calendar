@@ -678,27 +678,61 @@ mod private_bus {
         let settings = app.context().settings();
         settings.set_string("active-view", "week").unwrap();
         settings.set_boolean("window-maximized", false).unwrap();
-        settings.set("window-size", (500, 700)).unwrap();
 
-        // Narrow: only the agenda is left, and the window switches to it
-        let window = GcalWindow::new_with_date(&app, &local(2025, 3, 14, 10, 30));
+        // Each window is resized once: the compositor may delay or drop a second resize
+        let present = |width: i32| {
+            settings.set("window-size", (width, 700)).unwrap();
+            let window = GcalWindow::new_with_date(&app, &local(2025, 3, 14, 10, 30));
+            window.present();
+            assert!(iterate_until(|| window.width() == width));
+            window
+        };
+        let resize = |window: &GcalWindow, width: i32| {
+            window.set_default_size(width, 800);
+            assert!(iterate_until(|| window.width() == width), "resized to {width}, got {}", window.width());
+        };
+        let title_active = |window: &GcalWindow| find::<GcalCalendarNavigationButton>(window).property::<bool>("active");
+        // The sidebar changes once AdwBreakpointBin maps the split view again, a frame later, and
+        // the compositor may hold back frames of the test window for seconds
+        let next_frames = |done: &dyn Fn() -> bool| (0..3).any(|_| iterate_until(done));
+
+        // Narrow: only the agenda is left, and the window switches to it, without the sidebar
+        let window = present(500);
         let views_stack = find::<adw::ViewStack>(&window);
-        window.present();
+        let split_view = find::<adw::OverlaySplitView>(&window);
         assert!(iterate_until(|| window.current_breakpoint().is_some()
             && window.property::<GcalWindowView>("active-view") == GcalWindowView::Agenda));
         assert_eq!(views_stack.visible_child_name().as_deref(), Some("agenda"));
         assert_eq!(settings.string("active-view"), "agenda");
+        assert!(split_view.is_collapsed() && !split_view.shows_sidebar());
 
-        // Wide again: back to a month or week
-        window.set_default_size(1200, 800);
+        // Wide again: back to a month or week, with the sidebar
+        window.set_default_size(1300, 800);
         assert!(iterate_until(|| window.current_breakpoint().is_none()
             && window.property::<GcalWindowView>("active-view") != GcalWindowView::Agenda));
         assert_ne!(views_stack.visible_child_name().as_deref(), Some("agenda"));
+        assert!(next_frames(&|| !split_view.is_collapsed() && split_view.shows_sidebar() && !title_active(&window)));
 
         window.destroy();
 
         // Unmapping saves the geometry
-        assert_eq!(settings.get::<(i32, i32)>("window-size"), (1200, 800));
+        assert_eq!(settings.get::<(i32, i32)>("window-size"), (1300, 800));
         assert!(!settings.boolean("window-maximized"));
+
+        // Back from the narrow layout the sidebar stays hidden, and the title offers the date chooser
+        let window = present(500);
+        resize(&window, 900);
+        let split_view = find::<adw::OverlaySplitView>(&window);
+        assert!(split_view.is_collapsed() && !split_view.shows_sidebar() && title_active(&window));
+        window.destroy();
+
+        // Collapsed below 1200sp; an overlay sidebar opened by hand closes in the narrow layout
+        let window = present(1100);
+        let split_view = find::<adw::OverlaySplitView>(&window);
+        assert!(split_view.is_collapsed() && !split_view.shows_sidebar());
+        split_view.set_show_sidebar(true);
+        resize(&window, 500);
+        assert!(next_frames(&|| !split_view.shows_sidebar()));
+        window.destroy();
     }
 }

@@ -153,8 +153,9 @@ template $GcalWindow: Adw.ApplicationWindow {
       };
 
       child: Adw.OverlaySplitView split_view {
-        pin-sidebar: true;
-        show-sidebar: false;
+        pin-sidebar: false;
+        show-sidebar: true;
+        notify::collapsed => $on_split_view_collapsed_changed(template) not-swapped;
 
         DropTarget drop_target {
           actions: copy;
@@ -341,6 +342,14 @@ template $GcalWindow: Adw.ApplicationWindow {
   notify::current-breakpoint => $on_breakpoint_changed(template) not-swapped;
 
   Adw.Breakpoint {
+    condition ("max-width: 1200sp")
+
+    setters {
+      split_view.collapsed: true;
+    }
+  }
+
+  Adw.Breakpoint {
     condition ("max-width: 1000sp")
 
     setters {
@@ -351,16 +360,15 @@ template $GcalWindow: Adw.ApplicationWindow {
 
   Adw.Breakpoint {
     condition ("max-width: 700sp")
+    apply => $on_narrow_breakpoint_applied(template) not-swapped;
 
     setters {
       split_view.collapsed: true;
       view_switcher_bin.visible: false;
       previous_date_button.visible: false;
       next_date_button.visible: false;
-      split_view.show-sidebar: false;
       sidebar_button.visible: false;
       header_bar.title-widget: null;
-      navigation_button_title.active: false;
       week_page.visible: false;
       month_page.visible: false;
       agenda_page.visible: true;
