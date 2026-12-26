@@ -27,28 +27,28 @@ pub fn i_cal_error_quark() -> glib::Quark {
     glib::Quark::from_str("ICalErrorEnum")
 }
 
-fn i_cal_error_enum_to_string(ical_error: eds::ffi::ICalErrorEnum) -> String {
+fn i_cal_error_enum_to_string(ical_error: eds::ICalErrorEnum) -> String {
     match ical_error {
-        eds::ffi::I_CAL_NO_ERROR => gettext("No error"),
+        eds::I_CAL_NO_ERROR => gettext("No error"),
 
-        eds::ffi::I_CAL_BADARG_ERROR => gettext("Bad argument to function"),
+        eds::I_CAL_BADARG_ERROR => gettext("Bad argument to function"),
 
-        eds::ffi::I_CAL_NEWFAILED_ERROR | eds::ffi::I_CAL_ALLOCATION_ERROR => {
+        eds::I_CAL_NEWFAILED_ERROR | eds::I_CAL_ALLOCATION_ERROR => {
             gettext("Failed to allocate a new object in memory")
         }
 
-        eds::ffi::I_CAL_MALFORMEDDATA_ERROR => gettext("File is malformed, invalid, or corrupted"),
+        eds::I_CAL_MALFORMEDDATA_ERROR => gettext("File is malformed, invalid, or corrupted"),
 
-        eds::ffi::I_CAL_PARSE_ERROR => gettext("Failed to parse the calendar contents"),
+        eds::I_CAL_PARSE_ERROR => gettext("Failed to parse the calendar contents"),
 
-        eds::ffi::I_CAL_FILE_ERROR => gettext("Failed to read file"),
+        eds::I_CAL_FILE_ERROR => gettext("Failed to read file"),
 
         // I_CAL_INTERNAL_ERROR, I_CAL_USAGE_ERROR, I_CAL_UNIMPLEMENTED_ERROR, I_CAL_UNKNOWN_ERROR
         _ => gettext("Internal error"),
     }
 }
 
-fn i_cal_error(ical_error: eds::ffi::ICalErrorEnum) -> glib::Error {
+fn i_cal_error(ical_error: eds::ICalErrorEnum) -> glib::Error {
     glib::Error::with_domain(i_cal_error_quark(), ical_error, &i_cal_error_enum_to_string(ical_error))
 }
 
@@ -102,7 +102,7 @@ fn read_file_in_thread(file: &gio::File, cancellable: &gio::Cancellable) -> Resu
     // C asserts here (g_assert (g_utf8_validate (...))), aborting on files that are not UTF-8;
     // they are reported as malformed instead.
     let Ok(contents) = std::str::from_utf8(&contents) else {
-        return Err(i_cal_error(eds::ffi::I_CAL_MALFORMEDDATA_ERROR));
+        return Err(i_cal_error(eds::I_CAL_MALFORMEDDATA_ERROR));
     };
 
     // C hands the NUL-terminated buffer to libical, which stops at the first NUL.
@@ -111,11 +111,11 @@ fn read_file_in_thread(file: &gio::File, cancellable: &gio::Cancellable) -> Resu
     let component = eds::i_cal_parser_parse_string(contents);
     let ical_error = eds::i_cal_errno_return();
 
-    if ical_error != eds::ffi::I_CAL_NO_ERROR {
+    if ical_error != eds::I_CAL_NO_ERROR {
         return Err(i_cal_error(ical_error));
     }
 
-    component.ok_or_else(|| i_cal_error(eds::ffi::I_CAL_MALFORMEDDATA_ERROR))
+    component.ok_or_else(|| i_cal_error(eds::I_CAL_MALFORMEDDATA_ERROR))
 }
 
 /// Cancels the worker thread's operations when the future is dropped.

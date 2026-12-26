@@ -67,6 +67,7 @@ pacman -Syu --noconfirm \
     gtk4 \
     libadwaita \
     evolution-data-server \
+    libedataserverui4 \
     libical \
     libgweather-4 \
     geoclue \
@@ -121,6 +122,21 @@ export DESKTOP=/usr/share/applications/io.github.kem_a.kiwicalendar.desktop
 export ANYLINUX_LIB=1
 export USE_HOST_DRIVERS=1
 
+# ── uruntime with the suspend guard ─────────────────────────────────
+# From the kem-a fork until VHSgunzo/uruntime#32 lands upstream. Fetched
+# here and passed as a file: appimagetool does not verify a custom URL.
+URUNTIME_TAG=v0.8.5-guard.1
+case "$ARCH" in
+    x86_64)  URUNTIME_SHA=cb4c488e34cdb3a939ca01e2e90479307ba1774a04515d20b628e9d6eded9786 ;;
+    aarch64) URUNTIME_SHA=b256179e753aa574880a6e4dea2948fa54e321380d02b10bd45e4c696c7e8c75 ;;
+    *) echo "Error: no pinned uruntime for $ARCH" >&2; exit 1 ;;
+esac
+wget --retry-connrefused --tries=30 \
+    "https://github.com/kem-a/uruntime/releases/download/$URUNTIME_TAG/uruntime-appimage-dwarfs-lite-$ARCH" \
+    -O /tmp/uruntime
+echo "$URUNTIME_SHA  /tmp/uruntime" | sha256sum -c -
+export RUNTIME=/tmp/uruntime
+
 # ── Download quick-sharun if not already available ───────────────────
 if command -v quick-sharun >/dev/null 2>&1; then
     QS=quick-sharun
@@ -174,11 +190,12 @@ mkdir -p "$APPDIR/share/licenses"
 cp -r /usr/share/licenses/kiwi-calendar "$APPDIR/share/licenses/"
 
 # ── Bundle the weather locations database ───────────────────────────
-# Read by libgweather, not named in the binary, so quick-sharun skips it.
-if [ -d /usr/share/libgweather-4 ]; then
-    mkdir -p "$APPDIR/share"
-    cp -r /usr/share/libgweather-4 "$APPDIR/share/"
-fi
+# libgweather aborts without it and reads it from a build-time path that
+# differs between distros (/usr/lib here, /usr/lib64 on Fedora), so ship it
+# and point libgweather at the copy.
+install -Dm644 /usr/lib/gweather-locations/Locations.bin \
+    "$APPDIR/lib/gweather-locations/Locations.bin"
+echo 'LIBGWEATHER_LOCATIONS_PATH=${SHARUN_DIR}/lib/gweather-locations/Locations.bin' >> "$APPDIR/.env"
 
 # ── Bundle third-party licenses ─────────────────────────────────────
 # Last step before packing: it lists everything now in the AppDir and

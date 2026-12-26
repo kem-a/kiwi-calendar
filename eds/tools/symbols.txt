@@ -222,7 +222,6 @@ i_cal_duration_is_neg
 i_cal_duration_new_null_duration
 i_cal_duration_set_is_neg
 i_cal_duration_set_minutes
-i_cal_errno_return
 i_cal_error
 i_cal_error_enum_to_string
 i_cal_error_quark
@@ -231,12 +230,10 @@ i_cal_parser_parse_string
 i_cal_property_get_rrule
 i_cal_property_new_rrule
 i_cal_property_set_rrule
-i_cal_recurrence_get_by_day
 i_cal_recurrence_get_count
 i_cal_recurrence_get_freq
 i_cal_recurrence_get_until
 i_cal_recurrence_new
-i_cal_recurrence_set_by_day
 i_cal_recurrence_set_count
 i_cal_recurrence_set_freq
 i_cal_recurrence_set_until

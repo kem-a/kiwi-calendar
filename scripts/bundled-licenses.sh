@@ -38,8 +38,10 @@ is_sharun_part() {
         sharun|dash|lib/sharun-preload/*|*/stubs/*|*/anylinux.so|*/glycin-fix.so|\
         */gtk-fix-nonsense.so|*/path-mapping.so) return 0 ;;
     esac
-    return 1
+    # AppRun and the bin/ launchers are copies of sharun
+    [ "$(sha256sum < "$appdir/$1")" = "$sharun_sum" ]
 }
+sharun_sum=$(sha256sum < "$appdir/sharun")
 is_elf() {
     [ "$(head -c 4 "$appdir/$1")" = $'\x7fELF' ]
 }
@@ -58,7 +60,9 @@ NR == FNR {
 {
     r = $0; p = ""
     if (r ~ /^(lib|bin|share)\//) { sys = "/usr/" r; if (sys in own) p = own[sys] }
-    if (p == "" && r ~ /^lib\//) { n = r; sub(/.*\//, "", n); if (n in base) p = base[n] }
+    # quick-sharun moves programs to shared/bin, also the ones packages keep under /usr/lib
+    if (p == "" && r ~ /^shared\/bin\//) { sys = "/usr/bin/" substr(r, 12); if (sys in own) p = own[sys] }
+    if (p == "" && r ~ /^(lib|shared\/bin)\//) { n = r; sub(/.*\//, "", n); if (n in base) p = base[n] }
     print (p == "" ? "-" : p) "\t" r
 }' "$tmp/owned" "$tmp/files" > "$tmp/map"
 

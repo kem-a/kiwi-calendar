@@ -27,6 +27,23 @@ fn parse_calendar_and_events() {
     assert!(n >= 2);
 }
 
+// The by-day and errno wrappers call different functions in libical 3 and 4.
+#[test]
+fn recurrence_by_day_and_errno() {
+    let rrule = ICalRecurrence::new().unwrap();
+    assert_eq!(rrule.get_by_day(0), 0x7f7f);
+    rrule.set_by_day(0, 2);
+    rrule.set_by_day(1, 3);
+    assert_eq!([rrule.get_by_day(0), rrule.get_by_day(1), rrule.get_by_day(2)], [2, 3, 0x7f7f]);
+
+    let prop = ICalProperty::new_rrule(&rrule).unwrap();
+    let parsed = prop.get_rrule().unwrap();
+    assert_eq!([parsed.get_by_day(0), parsed.get_by_day(1), parsed.get_by_day(2)], [2, 3, 0x7f7f]);
+
+    assert!(ICalComponent::new_from_string("BEGIN:VCALENDAR\nEND:VCALENDAR").is_some());
+    assert_eq!(i_cal_errno_return(), I_CAL_NO_ERROR);
+}
+
 #[test]
 fn time_roundtrip() {
     let t = ICalTime::new_null_time().unwrap();

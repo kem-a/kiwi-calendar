@@ -7,7 +7,7 @@ use glib::prelude::*;
 use glib::thread_guard::ThreadGuard;
 use glib::translate::*;
 use std::future::Future;
-use std::os::raw::{c_char, c_int};
+use std::os::raw::{c_char, c_int, c_uint};
 use std::pin::Pin;
 use std::ptr;
 
@@ -757,6 +757,92 @@ pub trait ICalTimezoneExtManual: IsA<ICalTimezone> + 'static {
     }
 }
 impl<O: IsA<ICalTimezone>> ICalTimezoneExtManual for O {}
+
+// ------------------------------------------------------------------ libical 3 and 4 differences
+// build.rs sets cfg(libical4) from the installed libical-glib version.
+
+pub type ICalErrorEnum = c_int;
+pub const I_CAL_NO_ERROR: ICalErrorEnum = 0;
+pub const I_CAL_BADARG_ERROR: ICalErrorEnum = 1;
+pub const I_CAL_NEWFAILED_ERROR: ICalErrorEnum = 2;
+pub const I_CAL_ALLOCATION_ERROR: ICalErrorEnum = 3;
+// libical 4 put I_CAL_THREADING_ERROR at 4 and moved the rest up by one
+const ERROR_SHIFT: ICalErrorEnum = cfg!(libical4) as ICalErrorEnum;
+pub const I_CAL_MALFORMEDDATA_ERROR: ICalErrorEnum = 4 + ERROR_SHIFT;
+pub const I_CAL_PARSE_ERROR: ICalErrorEnum = 5 + ERROR_SHIFT;
+pub const I_CAL_INTERNAL_ERROR: ICalErrorEnum = 6 + ERROR_SHIFT;
+pub const I_CAL_FILE_ERROR: ICalErrorEnum = 7 + ERROR_SHIFT;
+pub const I_CAL_USAGE_ERROR: ICalErrorEnum = 8 + ERROR_SHIFT;
+pub const I_CAL_UNIMPLEMENTED_ERROR: ICalErrorEnum = 9 + ERROR_SHIFT;
+pub const I_CAL_UNKNOWN_ERROR: ICalErrorEnum = 10 + ERROR_SHIFT;
+
+mod ical_ffi {
+    use super::*;
+
+    #[cfg(not(libical4))]
+    unsafe extern "C" {
+        pub fn i_cal_errno_return() -> ICalErrorEnum;
+        pub fn i_cal_recurrence_get_by_day(recur: *mut ffi::ICalRecurrence, index: c_uint) -> i16;
+        pub fn i_cal_recurrence_set_by_day(recur: *mut ffi::ICalRecurrence, index: c_uint, value: i16);
+    }
+
+    #[cfg(libical4)]
+    pub const I_CAL_BY_DAY: c_int = 4;
+    #[cfg(libical4)]
+    pub const I_CAL_RECURRENCE_ARRAY_MAX: i16 = 0x7f7f;
+    #[cfg(libical4)]
+    unsafe extern "C" {
+        pub fn i_cal_error_icalerrno() -> ICalErrorEnum;
+        pub fn i_cal_recurrence_get_by_array_size(recur: *mut ffi::ICalRecurrence, byrule: c_int) -> c_uint;
+        pub fn i_cal_recurrence_get_by(recur: *mut ffi::ICalRecurrence, byrule: c_int, index: c_uint) -> i16;
+        pub fn i_cal_recurrence_set_by(recur: *mut ffi::ICalRecurrence, byrule: c_int, index: c_uint, value: i16);
+    }
+}
+
+/// `i_cal_errno_return` in libical 3, `i_cal_error_icalerrno` in libical 4.
+pub fn i_cal_errno_return() -> ICalErrorEnum {
+    #[cfg(not(libical4))]
+    unsafe {
+        ical_ffi::i_cal_errno_return()
+    }
+    #[cfg(libical4)]
+    unsafe {
+        ical_ffi::i_cal_error_icalerrno()
+    }
+}
+
+pub trait ICalRecurrenceExtManual: IsA<ICalRecurrence> + 'static {
+    /// Past the last entry this is `I_CAL_RECURRENCE_ARRAY_MAX` (0x7f7f) with both versions.
+    fn get_by_day(&self, index: c_uint) -> i16 {
+        let recur = self.as_ref().to_glib_none().0;
+        #[cfg(not(libical4))]
+        unsafe {
+            ical_ffi::i_cal_recurrence_get_by_day(recur, index)
+        }
+        // libical 4 sizes the array to its entries and logs a critical past the end
+        #[cfg(libical4)]
+        unsafe {
+            if index < ical_ffi::i_cal_recurrence_get_by_array_size(recur, ical_ffi::I_CAL_BY_DAY) {
+                ical_ffi::i_cal_recurrence_get_by(recur, ical_ffi::I_CAL_BY_DAY, index)
+            } else {
+                ical_ffi::I_CAL_RECURRENCE_ARRAY_MAX
+            }
+        }
+    }
+
+    fn set_by_day(&self, index: c_uint, value: i16) {
+        let recur = self.as_ref().to_glib_none().0;
+        #[cfg(not(libical4))]
+        unsafe {
+            ical_ffi::i_cal_recurrence_set_by_day(recur, index, value)
+        }
+        #[cfg(libical4)]
+        unsafe {
+            ical_ffi::i_cal_recurrence_set_by(recur, ical_ffi::I_CAL_BY_DAY, index, value)
+        }
+    }
+}
+impl<O: IsA<ICalRecurrence>> ICalRecurrenceExtManual for O {}
 
 // ------------------------------------------------------------------ geoclue
 

@@ -267,18 +267,6 @@ pub struct ICalDuration {
     _data: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
 }
-pub type ICalErrorEnum = c_int;
-pub const I_CAL_NO_ERROR: ICalErrorEnum = 0;
-pub const I_CAL_BADARG_ERROR: ICalErrorEnum = 1;
-pub const I_CAL_NEWFAILED_ERROR: ICalErrorEnum = 2;
-pub const I_CAL_ALLOCATION_ERROR: ICalErrorEnum = 3;
-pub const I_CAL_MALFORMEDDATA_ERROR: ICalErrorEnum = 4;
-pub const I_CAL_PARSE_ERROR: ICalErrorEnum = 5;
-pub const I_CAL_INTERNAL_ERROR: ICalErrorEnum = 6;
-pub const I_CAL_FILE_ERROR: ICalErrorEnum = 7;
-pub const I_CAL_USAGE_ERROR: ICalErrorEnum = 8;
-pub const I_CAL_UNIMPLEMENTED_ERROR: ICalErrorEnum = 9;
-pub const I_CAL_UNKNOWN_ERROR: ICalErrorEnum = 10;
 #[repr(C)]
 pub struct ICalObject {
     _data: [u8; 0],
@@ -697,18 +685,15 @@ unsafe extern "C" {
     pub fn i_cal_duration_new_null_duration() -> *mut ICalDuration;
     pub fn i_cal_duration_set_is_neg(duration: *mut ICalDuration, is_neg: glib::ffi::gboolean);
     pub fn i_cal_duration_set_minutes(duration: *mut ICalDuration, minutes: c_uint);
-    pub fn i_cal_errno_return() -> ICalErrorEnum;
     pub fn i_cal_parameter_get_tzid(value: *const ICalParameter) -> *const c_char;
     pub fn i_cal_parser_parse_string(str: *const c_char) -> *mut ICalComponent;
     pub fn i_cal_property_get_rrule(prop: *mut ICalProperty) -> *mut ICalRecurrence;
     pub fn i_cal_property_new_rrule(v: *mut ICalRecurrence) -> *mut ICalProperty;
     pub fn i_cal_property_set_rrule(prop: *mut ICalProperty, v: *mut ICalRecurrence);
-    pub fn i_cal_recurrence_get_by_day(recur: *mut ICalRecurrence, index: c_uint) -> i16;
     pub fn i_cal_recurrence_get_count(recur: *mut ICalRecurrence) -> c_int;
     pub fn i_cal_recurrence_get_freq(recur: *mut ICalRecurrence) -> ICalRecurrenceFrequency;
     pub fn i_cal_recurrence_get_until(recur: *mut ICalRecurrence) -> *mut ICalTime;
     pub fn i_cal_recurrence_new() -> *mut ICalRecurrence;
-    pub fn i_cal_recurrence_set_by_day(recur: *mut ICalRecurrence, index: c_uint, value: i16);
     pub fn i_cal_recurrence_set_count(recur: *mut ICalRecurrence, count: c_int);
     pub fn i_cal_recurrence_set_freq(recur: *mut ICalRecurrence, freq: ICalRecurrenceFrequency);
     pub fn i_cal_recurrence_set_until(recur: *mut ICalRecurrence, until: *mut ICalTime);

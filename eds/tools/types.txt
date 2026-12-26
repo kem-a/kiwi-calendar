@@ -40,7 +40,6 @@ GClueLocation
 GClueSimple
 ICalComponent
 ICalDuration
-ICalErrorEnum
 ICalParameter
 ICalParameterCutype
 ICalParameterPartstat

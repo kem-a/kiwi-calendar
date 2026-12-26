@@ -15,7 +15,7 @@ template $GcalEventWidget: Widget {
       template.event as <$GcalEvent>.calendar as <$GcalCalendar>.read-only
       );
     prepare => $on_drag_source_prepare_cb(template) not-swapped;
-    begin => $on_drag_source_begin_cb(template) not-swapped;
+    drag-begin => $on_drag_source_begin_cb(template) not-swapped;
   }
 
   GestureClick {

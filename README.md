@@ -27,3 +27,11 @@ make check              # test suite
 ```
 
 `cargo run` starts the app from the build tree.
+
+### AppImage
+
+```sh
+scripts/make-anyimage.sh
+```
+
+This builds a portable AppImage inside an Arch Linux container, so all you need is podman. The result ends up in `build-anyimage/dist/`. The AppImage uses [a fork of uruntime](https://github.com/kem-a/uruntime) with a suspend guard: the app is frozen ahead of its FUSE mount, so it cannot block a system suspend. The uruntime release is pinned in the script by tag and SHA-256.

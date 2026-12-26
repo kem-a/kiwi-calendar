@@ -251,6 +251,9 @@ fn event_widget_with_event() {
         // No calendar, so the read-only binding keeps the default phase
         assert_eq!(drag_source.propagation_phase(), gtk::PropagationPhase::Bubble);
 
+        // A press begins the gesture; the drag icon handler takes a GdkDrag and must not run here
+        drag_source.emit_by_name::<()>("begin", &[&None::<gdk::EventSequence>]);
+
         let tooltip = widget.tooltip_markup().unwrap();
         assert!(tooltip.starts_with("<b>Stub event</b>\n"));
         assert!(tooltip.contains("\n\nAt Downtown, 3rd Avenue"));
