@@ -203,8 +203,8 @@ mod imp {
             let settings_portal = match settings_portal {
                 Ok(settings_portal) => settings_portal,
                 Err(error) => {
-                    glib::g_error!(G_LOG_DOMAIN, "Failed to load portals: {}. Aborting...", error.message());
-                    unreachable!();
+                    glib::g_warning!(G_LOG_DOMAIN, "Failed to load the settings portal: {}", error.message());
+                    return;
                 }
             };
 

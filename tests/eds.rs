@@ -8,6 +8,8 @@
 // bus and calendars are never touched. The tests in `eds` are ignored in the normal run and
 // skip themselves outside that child.
 
+mod common;
+
 use std::ffi::OsString;
 use std::fs::File;
 use std::path::Path;
@@ -36,6 +38,7 @@ const EDS_TESTS: &[&str] = &[
     "eds::t3_recurring_event_in_the_editor",
     "eds::t4_delete_and_undo",
     "eds::t5_calendars_and_moving",
+    "eds::t5_online_calendar",
     "eds::t6_import",
     "eds::t6_search",
     "eds::t7_summary_section_validation",
@@ -251,6 +254,7 @@ mod eds {
     use kiwi_calendar::search::search_hit::{GcalSearchHit, GcalSearchHitExt};
     use kiwi_calendar::utils::utils::gcal_util_build_component_from_details;
 
+    use super::common::simple_server::GcalSimpleServer;
     use super::{EDS_BUS_ENV, EDS_ROOT_ENV, EDS_SERVICES, SCREENSHOTS_ENV};
 
     /// The isolation every test relies on; aborts the whole process when it does not hold.
@@ -1125,6 +1129,92 @@ mod eds {
         subscriber.unsubscribe(&app);
     }
 
+    /// The sync interval row of `calendar` in the calendars dialog of `window`, on its edit page.
+    fn open_sync_interval(window: &GcalWindow, calendar: &GcalCalendar) -> (GcalCalendarManagementDialog, adw::SpinRow) {
+        WidgetExt::activate_action(window, "win.show-calendars", None).unwrap();
+        let dialog = window.visible_dialog().and_downcast::<GcalCalendarManagementDialog>().expect("the calendars dialog");
+        let navigation_view = find::<adw::NavigationView>(&dialog);
+        let calendars_page = navigation_view.find_page("calendars").and_downcast::<GcalCalendarsPage>().unwrap();
+        calendars_page.switch_page("edit-calendar", Some(calendar));
+        let edit_page = navigation_view.visible_page().and_downcast::<GcalEditCalendarPage>().expect("the edit page");
+        let row = find::<adw::SpinRow>(&edit_page);
+        (dialog, row)
+    }
+
+    /*
+     * An online calendar syncs every 15 minutes, until its interval is changed
+     */
+
+    #[gtk::test]
+    #[ignore = "runs on a private D-Bus session bus through isolated_eds"]
+    fn t5_online_calendar() {
+        if !init() {
+            return;
+        }
+
+        let mut server = GcalSimpleServer::new();
+        server.start();
+        let mut uri = server.uri();
+        eds::e_util_change_uri_component(&mut uri, eds::SOUP_URI_PATH, Some("/public/lf-calendar"));
+
+        let app = application();
+        let manager = app.context().manager();
+        let window = present_window(&app, &local(2030, 5, 6, 0, 0));
+
+        assert!(!find::<adw::Banner>(&window).is_revealed());
+
+        // A local calendar has nothing to sync
+        let (dialog, row) = open_sync_interval(&window, &manager.default_calendar().unwrap());
+        assert!(!row.is_visible());
+
+        let navigation_view = find::<adw::NavigationView>(&dialog);
+        let calendars_page = navigation_view.find_page("calendars").and_downcast::<GcalCalendarsPage>().unwrap();
+        calendars_page.switch_page("new-online-calendar", None);
+        let new_page = navigation_view.visible_page().expect("the online calendar page");
+        let entry = find::<gtk::Entry>(&new_page);
+        entry.set_text(&uri.to_string_partial(glib::UriHideFlags::PASSWORD));
+        entry.emit_activate();
+        let add_button = button_labelled(&new_page, "Add Calendar").expect("the add button");
+        wait_for("the calendar address", 30, || add_button.is_sensitive());
+        add_button.emit_clicked();
+        let online = || manager.calendars().into_iter().find(|calendar| calendar.name().as_deref() == Some("lf-calendar"));
+        wait_for("the online calendar", 30, || online().is_some());
+        dialog.force_close();
+        wait_for("the dialog to close", 10, || window.visible_dialog().is_none());
+
+        let calendar = online().unwrap();
+        let source_file = root().join("config/evolution/sources").join(format!("{}.source", calendar.id()));
+        let saved_interval = || {
+            let contents = std::fs::read_to_string(&source_file).unwrap_or_default();
+            contents.lines().find_map(|line| line.strip_prefix("IntervalMinutes=").map(str::to_owned))
+        };
+        assert_eq!(saved_interval().as_deref(), Some("15"));
+
+        let (dialog, row) = open_sync_interval(&window, &calendar);
+        assert!(row.is_visible());
+        assert_eq!(row.value(), 15.0);
+        row.set_value(30.0);
+        dialog.force_close();
+        wait_for("the saved interval", 10, || saved_interval().as_deref() == Some("30"));
+        wait_for("the dialog to close", 10, || window.visible_dialog().is_none());
+
+        // 0 is never, and looking at the page keeps it
+        let source = calendar.source();
+        source.get_extension::<eds::ESourceRefresh>(eds::E_SOURCE_EXTENSION_REFRESH).set_interval_minutes(0);
+        manager.save_source(&source);
+        wait_for("the interval to be 0", 10, || saved_interval().as_deref() == Some("0"));
+        let (dialog, row) = open_sync_interval(&window, &calendar);
+        assert_eq!(row.value(), 0.0);
+        dialog.force_close();
+        wait_for("the dialog to close", 10, || window.visible_dialog().is_none());
+        iterate_for(500);
+        assert_eq!(saved_interval().as_deref(), Some("0"));
+
+        calendar.source().remove_sync(gio::Cancellable::NONE).unwrap();
+        wait_for("the removal", 30, || online().is_none());
+        window.destroy();
+    }
+
     /*
      * Search: a query typed while the previous one runs replaces its results
      */
@@ -1174,13 +1264,23 @@ mod eds {
         iterate_for(1000);
         assert_eq!(results(), ["Kiwi banana"]);
 
-        window.destroy();
-        for event in subscriber.events() {
-            if event.summary().starts_with("Kiwi apple") || event.summary().starts_with("Kiwi banana") {
-                manager.remove_event(&event, GcalRecurrenceModType::All);
-            }
+        // Characters with a meaning in the query are searched for as typed
+        let special = r#"Kiwi "big" \ it's"#;
+        manager.create_event(&new_event(&calendar, special, &day(3, 10), &day(3, 11)));
+        wait_for("the third event", 30, || subscriber.named(special).len() == 1);
+        for text in [r#""big""#, r"\ it", "it's"] {
+            window.set_search_query("Kiwi banana");
+            wait_or("the other results", 30, || results() == ["Kiwi banana"], || format!("{:?}", results()));
+            window.set_search_query(text);
+            wait_or(text, 10, || results() == [special], || format!("{:?}", results()));
         }
-        wait_for("the removal", 30, || subscriber.named("Kiwi apple").is_empty() && subscriber.named("Kiwi banana").is_empty());
+
+        window.destroy();
+        let created = ["Kiwi apple", "Kiwi banana", special];
+        for event in created.iter().flat_map(|summary| subscriber.named(summary)) {
+            manager.remove_event(&event, GcalRecurrenceModType::All);
+        }
+        wait_for("the removal", 30, || created.iter().all(|summary| subscriber.named(summary).is_empty()));
         subscriber.unsubscribe(&app);
     }
 

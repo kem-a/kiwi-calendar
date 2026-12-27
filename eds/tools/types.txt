@@ -27,6 +27,7 @@ ESourceGoa
 ESourceGroup
 ESourceLocal
 ESourceOffline
+ESourceRefresh
 ESourceRegistry
 ESourceSecurity
 ESourceSelectable

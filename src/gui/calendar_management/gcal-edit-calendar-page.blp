@@ -75,6 +75,21 @@ template $GcalEditCalendarPage: Adw.NavigationPage {
           use-underline: true;
           notify::active => $on_calendar_visibility_changed_cb(template) not-swapped;
         }
+
+        Adw.SpinRow refresh_interval_row {
+          title: _("_Sync Interval");
+          subtitle: _("Minutes between checks for changes, 0 for never");
+          use-underline: true;
+
+          adjustment: Adjustment {
+            lower: 0;
+            upper: 43200;
+            step-increment: 5;
+            page-increment: 60;
+          };
+
+          notify::value => $on_refresh_interval_changed_cb(template) not-swapped;
+        }
       }
 
       Adw.PreferencesGroup {

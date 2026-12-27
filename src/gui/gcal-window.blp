@@ -240,6 +240,11 @@ template $GcalWindow: Adw.ApplicationWindow {
             }
           }
 
+          [top]
+          Adw.Banner no_calendars_banner {
+            title: _("Calendars cannot be loaded or saved. Make sure that Evolution Data Server is installed, then restart Calendar.");
+          }
+
           content: Adw.ViewStack views_stack {
             hexpand: true;
             vexpand: true;

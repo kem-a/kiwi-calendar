@@ -99,6 +99,8 @@ mod imp {
         #[template_child]
         pub(super) name_entry: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub(super) refresh_interval_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
         pub(super) remove_button_row: TemplateChild<adw::ButtonRow>,
 
         pub(super) calendar: RefCell<Option<GcalCalendar>>,
@@ -184,6 +186,13 @@ mod imp {
             self.calendar_color_button.set_rgba(&calendar.color());
             self.name_entry.set_text(&calendar.name().unwrap_or_default());
             self.calendar_visible_row.set_active(calendar.visible());
+
+            let is_synced = calendar.client().is_some_and(|client| client.check_refresh_supported());
+            self.refresh_interval_row.set_visible(is_synced);
+            if is_synced {
+                let refresh = source.get_extension::<eds::ESourceRefresh>(eds::E_SOURCE_EXTENSION_REFRESH);
+                self.refresh_interval_row.set_value(refresh.get_interval_minutes().into());
+            }
 
             self.remove_button_row.set_visible(source.get_removable());
         }
@@ -298,6 +307,16 @@ mod imp {
         ) {
             if let Some(calendar) = this.imp().calendar() {
                 calendar.set_visible(row.is_active());
+            }
+        }
+
+        // Saved with the name when the page closes
+        #[template_callback]
+        fn on_refresh_interval_changed_cb(row: &adw::SpinRow, _pspec: &glib::ParamSpec, this: &super::GcalEditCalendarPage) {
+            if let Some(calendar) = this.imp().calendar() {
+                let source = calendar.source();
+                let refresh = source.get_extension::<eds::ESourceRefresh>(eds::E_SOURCE_EXTENSION_REFRESH);
+                refresh.set_interval_minutes(row.value() as u32);
             }
         }
 

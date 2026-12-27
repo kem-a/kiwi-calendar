@@ -122,7 +122,8 @@ mod imp {
                     let _ = self.settings_portal.set(settings_portal);
                 }
                 Err(error) => {
-                    glib::g_error!(G_LOG_DOMAIN, "Failed to load portals: {}. Aborting...", error.message());
+                    // The defaults stay
+                    glib::g_warning!(G_LOG_DOMAIN, "Failed to load the settings portal: {}", error.message());
                 }
             }
 
@@ -215,7 +216,9 @@ fn set_week_start_day_from_variant(context: &GcalContext, variant: &glib::Varian
 }
 
 fn read_variant_from_settings_portal(context: &GcalContext, namespace: &str, key: &str) -> Result<glib::Variant, glib::Error> {
-    let settings_portal = context.imp().settings_portal.get().expect("settings portal");
+    let Some(settings_portal) = context.imp().settings_portal.get() else {
+        return Err(glib::Error::new(gio::IOErrorEnum::NotFound, "no settings portal"));
+    };
 
     let ret = settings_portal.call_sync(
         "ReadOne",

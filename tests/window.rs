@@ -30,6 +30,7 @@ const PRIVATE_BUS_TESTS: &[&str] = &[
     "private_bus::import_files_and_drop",
     "private_bus::quick_add_popover",
     "private_bus::event_editor",
+    "private_bus::without_evolution_data_server",
     "private_bus::breakpoints",
 ];
 
@@ -669,6 +670,59 @@ mod private_bus {
 
         // Destroying the window removes the pending event
         event_window.destroy();
+        window.destroy();
+    }
+
+    /// This bus has no evolution-data-server: the window says so, and adding things does nothing.
+    #[gtk::test]
+    #[ignore = "runs on a private D-Bus session bus through private_session_bus"]
+    fn without_evolution_data_server() {
+        if !init() {
+            return;
+        }
+
+        let app = registered_application();
+        app.context().settings().set_string("active-view", "month").unwrap();
+        app.context().settings().set_boolean("window-maximized", false).unwrap();
+        let window = GcalWindow::new_with_date(&app, &local(2025, 3, 14, 10, 30));
+        window.present();
+        let manager = app.context().manager();
+        let click = |widget: &gtk::Widget, label: &str| {
+            let buttons = find_all::<gtk::Button>(widget);
+            let button = buttons.iter().find(|button| button.label().as_deref() == Some(label)).expect(label);
+            assert!(button.is_sensitive(), "{label}");
+            button.emit_clicked();
+        };
+
+        // A new event in the editor
+        activate(&window, "new-event", None);
+        let editor = window.visible_dialog().expect("the event editor");
+        find::<adw::EntryRow>(&editor).set_text("Lost");
+        click(editor.upcast_ref(), "_Save");
+        assert!(iterate_until(|| window.visible_dialog().is_none()));
+
+        // A new event in the quick add popover
+        let range = GcalRange::new(&local(2025, 3, 20, 0, 0), &local(2025, 3, 21, 0, 0), GcalRangeType::DateOnly).unwrap();
+        find::<GcalMonthView>(&window).create_event(&range, 10.0, 20.0);
+        let popover = find::<GcalQuickAddPopover>(&window);
+        find::<adw::EntryRow>(&popover).set_text("Lost");
+        click(popover.upcast_ref(), "_Save Event");
+        assert!(iterate_until(|| !popover.is_visible()));
+
+        // A new local calendar
+        activate(&window, "show-calendars", None);
+        let dialog = window.visible_dialog().expect("the calendars dialog");
+        let navigation_view = find::<adw::NavigationView>(&dialog);
+        navigation_view.push_by_tag("new-local-calendar");
+        let page = navigation_view.visible_page().expect("the new calendar page");
+        find::<adw::EntryRow>(&page).set_text("Lost");
+        click(page.upcast_ref(), "Add Calendar");
+        assert_eq!(manager.calendars().len(), 0);
+        dialog.force_close();
+        assert!(iterate_until(|| window.visible_dialog().is_none()));
+
+        assert!(find::<adw::Banner>(&window).is_revealed());
+
         window.destroy();
     }
 

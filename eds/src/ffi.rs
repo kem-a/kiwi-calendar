@@ -163,6 +163,11 @@ pub struct ESourceOffline {
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
 }
 #[repr(C)]
+pub struct ESourceRefresh {
+    _data: [u8; 0],
+    _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+}
+#[repr(C)]
 pub struct ESourceRegistry {
     _data: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
@@ -604,6 +609,8 @@ unsafe extern "C" {
     pub fn e_source_new(dbus_object: *mut c_void, main_context: *mut glib::ffi::GMainContext, error: *mut *mut glib::ffi::GError) -> *mut ESource;
     pub fn e_source_new_with_uid(uid: *const c_char, main_context: *mut glib::ffi::GMainContext, error: *mut *mut glib::ffi::GError) -> *mut ESource;
     pub fn e_source_offline_set_stay_synchronized(extension: *mut ESourceOffline, stay_synchronized: glib::ffi::gboolean);
+    pub fn e_source_refresh_get_interval_minutes(extension: *mut ESourceRefresh) -> c_uint;
+    pub fn e_source_refresh_set_interval_minutes(extension: *mut ESourceRefresh, interval_minutes: c_uint);
     pub fn e_source_registry_check_enabled(registry: *mut ESourceRegistry, source: *mut ESource) -> glib::ffi::gboolean;
     pub fn e_source_registry_commit_source(registry: *mut ESourceRegistry, source: *mut ESource, cancellable: *mut gio::ffi::GCancellable, callback: gio::ffi::GAsyncReadyCallback, user_data: glib::ffi::gpointer);
     pub fn e_source_registry_commit_source_finish(registry: *mut ESourceRegistry, result: *mut gio::ffi::GAsyncResult, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
@@ -750,6 +757,7 @@ unsafe extern "C" {
     pub fn e_source_goa_get_type() -> glib::ffi::GType;
     pub fn e_source_local_get_type() -> glib::ffi::GType;
     pub fn e_source_offline_get_type() -> glib::ffi::GType;
+    pub fn e_source_refresh_get_type() -> glib::ffi::GType;
     pub fn e_source_registry_get_type() -> glib::ffi::GType;
     pub fn e_source_security_get_type() -> glib::ffi::GType;
     pub fn e_source_selectable_get_type() -> glib::ffi::GType;

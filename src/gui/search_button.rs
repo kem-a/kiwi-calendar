@@ -163,14 +163,13 @@ mod imp {
 
             glib::g_debug!(G_LOG_DOMAIN, "Search query changed to \"{}\"", text);
 
-            let sexp_query = format!("(contains? \"summary\" \"{text}\")");
             let context = gcal_default_application().context();
             let search_engine = context.search_engine();
 
             let cancellable = gio::Cancellable::new();
             imp.cancellable.replace(Some(cancellable.clone()));
             let future =
-                gio::CancellableFuture::new(async move { search_engine.search(&sexp_query).await }, cancellable);
+                gio::CancellableFuture::new(async move { search_engine.search(&text).await }, cancellable);
 
             let button = button.clone();
             glib::spawn_future_local(async move {

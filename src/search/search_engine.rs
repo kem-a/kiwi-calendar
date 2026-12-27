@@ -31,6 +31,18 @@ const G_LOG_DOMAIN: &str = "GcalSearchEngine";
 /// Months searched before and after now.
 const SEARCH_RANGE_MONTHS: i32 = 6;
 
+/// Escapes `text` for a quoted string in an EDS query, as `e_sexp_encode_string()` does.
+fn escape_query_string(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '\\' | '"' | '\'') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
 mod imp {
     use super::*;
 
@@ -100,9 +112,9 @@ impl GcalSearchEngine {
         glib::Object::new()
     }
 
-    /// `gcal_search_engine_search` + `_finish`: a `GListModel` of `GcalSearchHit`s.
+    /// The events whose summary contains `text`: a `GListModel` of `GcalSearchHit`s.
     /// Cancel by dropping the future.
-    pub async fn search(&self, search_query: &str) -> Result<gio::ListModel, glib::Error> {
+    pub async fn search(&self, text: &str) -> Result<gio::ListModel, glib::Error> {
         let context = gcal_default_application().context();
         let timezone = context.timezone();
         let now = glib::DateTime::now(&timezone).expect("current time");
@@ -116,7 +128,7 @@ impl GcalSearchEngine {
             timeline.remove_subscriber(&last_model);
         }
 
-        timeline.set_filter(Some(search_query));
+        timeline.set_filter(Some(&format!("(contains? \"summary\" \"{}\")", escape_query_string(text))));
         timeline.add_subscriber(&model);
 
         model.wait_for_hits().await?;

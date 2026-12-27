@@ -116,6 +116,8 @@ mod imp {
         pub(super) search_button: TemplateChild<GcalSearchButton>,
         #[template_child]
         pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub(super) no_calendars_banner: TemplateChild<adw::Banner>,
 
         /* header_bar widgets */
 
@@ -908,6 +910,8 @@ mod imp {
             self.load_css_providers();
 
             let manager = context.manager();
+            self.no_calendars_banner.set_revealed(!manager.is_connected());
+
             let recalculate = |window: glib::WeakRef<super::GcalWindow>| {
                 move |_: &GcalManager, _: &GcalCalendar| {
                     if let Some(window) = window.upgrade() {

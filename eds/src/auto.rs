@@ -58,6 +58,10 @@ glib::wrapper! {
     match fn { type_ => || ffi::e_source_offline_get_type(), }
 }
 glib::wrapper! {
+    pub struct ESourceRefresh(Object<ffi::ESourceRefresh>) @extends ESourceExtension;
+    match fn { type_ => || ffi::e_source_refresh_get_type(), }
+}
+glib::wrapper! {
     pub struct ESourceRegistry(Object<ffi::ESourceRegistry>);
     match fn { type_ => || ffi::e_source_registry_get_type(), }
 }
@@ -689,6 +693,17 @@ pub trait ESourceOfflineExt: IsA<ESourceOffline> + 'static {
     }
 }
 impl<O: IsA<ESourceOffline>> ESourceOfflineExt for O {}
+pub trait ESourceRefreshExt: IsA<ESourceRefresh> + 'static {
+    #[doc(alias = "e_source_refresh_get_interval_minutes")]
+    fn get_interval_minutes(&self) -> c_uint {
+        unsafe { ffi::e_source_refresh_get_interval_minutes(ToGlibPtr::<*const ffi::ESourceRefresh>::to_glib_none(self.as_ref()).0 as _) }
+    }
+    #[doc(alias = "e_source_refresh_set_interval_minutes")]
+    fn set_interval_minutes(&self, interval_minutes: c_uint) {
+        unsafe { ffi::e_source_refresh_set_interval_minutes(ToGlibPtr::<*const ffi::ESourceRefresh>::to_glib_none(self.as_ref()).0 as _, interval_minutes) }
+    }
+}
+impl<O: IsA<ESourceRefresh>> ESourceRefreshExt for O {}
 impl ESourceRegistry {
     #[doc(alias = "e_source_registry_new_sync")]
     pub fn new_sync(cancellable: Option<&gio::Cancellable>) -> Result<Option<ESourceRegistry>, glib::Error> {
@@ -1157,6 +1172,7 @@ pub const E_SOURCE_EXTENSION_COLLECTION: &str = "Collection";
 pub const E_SOURCE_EXTENSION_GOA: &str = "GNOME Online Accounts";
 pub const E_SOURCE_EXTENSION_LOCAL_BACKEND: &str = "Local Backend";
 pub const E_SOURCE_EXTENSION_OFFLINE: &str = "Offline";
+pub const E_SOURCE_EXTENSION_REFRESH: &str = "Refresh";
 pub const E_SOURCE_EXTENSION_SECURITY: &str = "Security";
 pub const E_SOURCE_EXTENSION_WEBDAV_BACKEND: &str = "WebDAV Backend";
 pub const E_CAL_STATIC_CAPABILITY_NO_THISANDFUTURE: &str = "no-thisandfuture";

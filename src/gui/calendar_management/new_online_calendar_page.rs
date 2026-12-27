@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use eds::prelude::*;
 
 use crate::gui::calendar_management::calendar_management_page::{
     GcalCalendarManagementPage, GcalCalendarManagementPageExt, GcalCalendarManagementPageImpl,
@@ -20,6 +21,9 @@ use crate::utils::utils::{gcal_default_application, gcal_util_launch_gnome_setti
 const G_LOG_DOMAIN: &str = "GcalNewOnlineCalendarPage";
 
 const ENTRY_PROGRESS_TIMEOUT: Duration = Duration::from_millis(100);
+
+/// Minutes between two syncs of a new calendar (evolution-data-server's own default is 60).
+const REFRESH_INTERVAL: u32 = 15;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum EntryState {
@@ -40,6 +44,15 @@ fn http_uri_flags() -> glib::UriFlags {
         | glib::UriFlags::PARSE_RELAXED
 }
 
+/// Google does not accept the account password: at most an app password, or an iCal address without one.
+fn is_google_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+
+    ["google.com", "googleusercontent.com"]
+        .iter()
+        .any(|domain| host.strip_suffix(domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
+}
+
 mod imp {
     use super::*;
 
@@ -57,6 +70,8 @@ mod imp {
         pub(super) credentials_password_entry: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
         pub(super) credentials_user_entry: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub(super) google_label: TemplateChild<gtk::Label>,
 
         pub(super) calendar_address_id: RefCell<Option<glib::SourceId>>,
         // NULL in C until sources are found; an empty array is valid
@@ -130,8 +145,23 @@ mod imp {
             }
         }
 
+        fn is_google_address(&self) -> bool {
+            glib::Uri::parse(&self.calendar_address_entry.text(), http_uri_flags())
+                .ok()
+                .and_then(|guri| guri.host())
+                .is_some_and(|host| is_google_host(&host))
+        }
+
         fn update_url_entry_state(&self, state: EntryState, error_message: Option<&str>) {
             self.calendar_address_entry_state.set(state);
+
+            let is_google = self.is_google_address();
+            self.google_label.set_visible(state == EntryState::Invalid && is_google);
+            self.credentials_dialog.set_body(&if is_google {
+                gettext("Google does not accept your account password here. Try an app password, or cancel to see other ways.")
+            } else {
+                String::new()
+            });
 
             if state == EntryState::Invalid {
                 self.calendar_address_entry.add_css_class("error");
@@ -268,6 +298,9 @@ mod imp {
             let remote_sources = this.imp().remote_sources.take();
             if let Some(remote_sources) = remote_sources {
                 for source in &remote_sources {
+                    let refresh = source.get_extension::<eds::ESourceRefresh>(eds::E_SOURCE_EXTENSION_REFRESH);
+                    refresh.set_interval_minutes(REFRESH_INTERVAL);
+
                     manager.save_source(source);
                 }
             }
@@ -392,4 +425,19 @@ glib::wrapper! {
     pub struct GcalNewOnlineCalendarPage(ObjectSubclass<imp::GcalNewOnlineCalendarPage>)
         @extends adw::NavigationPage, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, GcalCalendarManagementPage;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn google_hosts() {
+        for host in ["google.com", "calendar.google.com", "WWW.Google.com", "apidata.googleusercontent.com"] {
+            assert!(is_google_host(host), "{host}");
+        }
+        for host in ["notgoogle.com", "google.com.example.org", "calendar.google.example", "example.com", ""] {
+            assert!(!is_google_host(host), "{host}");
+        }
+    }
 }

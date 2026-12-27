@@ -481,6 +481,11 @@ impl GcalManager {
         glib::Object::new()
     }
 
+    /// Whether `startup()` reached evolution-data-server. Without it there are no calendars.
+    pub fn is_connected(&self) -> bool {
+        self.imp().source_registry.borrow().is_some()
+    }
+
     /// The source with `uid`, or `None`.
     pub fn source(&self, uid: &str) -> Option<eds::ESource> {
         registry(self)?.ref_source(uid)

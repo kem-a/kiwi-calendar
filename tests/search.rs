@@ -76,8 +76,7 @@ fn with_application(f: impl FnOnce()) {
 }
 
 fn search(engine: &GcalSearchEngine, text: &str) -> GcalSearchModel {
-    let query = format!("(contains? \"summary\" \"{text}\")");
-    let model = glib::MainContext::default().block_on(engine.search(&query)).expect("search results");
+    let model = glib::MainContext::default().block_on(engine.search(text)).expect("search results");
     model.downcast().expect("a GcalSearchModel")
 }
 

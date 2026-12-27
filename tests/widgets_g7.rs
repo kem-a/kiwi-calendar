@@ -804,6 +804,23 @@ fn new_online_calendar_page_asks_for_credentials() {
         assert!(entry.has_css_class("error"));
         assert!(iterate_until(|| credentials_dialog().is_none()));
         assert!(!button.is_sensitive());
+        let account_hints = || -> Vec<bool> {
+            let labels = descendants::<gtk::Label>(&page);
+            labels.iter().filter(|label| label.label().contains("GOA")).map(|label| label.get_visible()).collect()
+        };
+        assert_eq!(account_hints(), [true, false]);
+
+        // A Google address that failed gets a hint of its own (set here without looking it up)
+        entry.emit_activate();
+        assert!(iterate_until(|| credentials_dialog().is_some()));
+        let dialog = credentials_dialog().unwrap();
+        assert_eq!(dialog.body(), "");
+        entry.set_text("https://calendar.google.com/calendar/u/0/r");
+        respond("_Cancel");
+        assert_eq!(account_hints(), [false, true]);
+        assert!(dialog.body().contains("Google"));
+        entry.set_text(&uri);
+        assert!(iterate_until(|| credentials_dialog().is_none()));
 
         // The dialog can be shown again, and its credentials are used
         entry.emit_activate();
@@ -814,6 +831,8 @@ fn new_online_calendar_page_asks_for_credentials() {
         respond("_Connect");
         assert!(iterate_until(|| button.is_sensitive()));
         assert!(!entry.has_css_class("error"));
+        assert_eq!(account_hints(), [true, false]);
+        assert_eq!(dialog.body(), "");
         assert!(rows.iter().all(|row| row.text().is_empty()));
 
         window.destroy();

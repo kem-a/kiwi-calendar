@@ -55,6 +55,25 @@ template $GcalNewOnlineCalendarPage: Adw.NavigationPage {
             wrap: true;
             xalign: 0;
             margin-top: 12;
+            visible: bind google_label.visible inverted;
+            activate-link => $on_web_description_label_link_activated_cb(template) not-swapped;
+
+            layout {
+              column: 0;
+              row: 2;
+              column-span: 2;
+            }
+          }
+
+          Label google_label {
+            label: _(
+              "To add your Google calendars, sign in to Google in the <a href=\"GOA\">online account settings</a>. The public or secret address of a calendar in iCal format works here, but it is read-only."
+            );
+            use-markup: true;
+            wrap: true;
+            xalign: 0;
+            margin-top: 12;
+            visible: false;
             activate-link => $on_web_description_label_link_activated_cb(template) not-swapped;
 
             layout {
