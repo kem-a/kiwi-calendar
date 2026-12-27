@@ -35,8 +35,6 @@ mod imp {
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-sync-indicator.ui")]
     pub struct GcalSyncIndicator {
         #[template_child]
-        pub(super) refreshing_spinner: TemplateChild<adw::Spinner>,
-        #[template_child]
         pub(super) stack: TemplateChild<gtk::Stack>,
 
         pub(super) icon_changed_source_id: RefCell<Option<glib::SourceId>>,

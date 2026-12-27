@@ -57,7 +57,6 @@ mod imp {
             SIGNALS.get_or_init(|| {
                 vec![
                     Signal::builder("day-changed").run_last().build(),
-                    Signal::builder("hour-changed").run_last().build(),
                     Signal::builder("minute-changed").run_last().build(),
                 ]
             })
@@ -111,22 +110,18 @@ fn update_current_date(clock: &GcalClock) {
     let imp = clock.imp();
     let now = glib::DateTime::now_local().expect("current local time");
 
-    let (day_changed, hour_changed, minute_changed) = {
+    let (day_changed, minute_changed) = {
         let current = imp.current.borrow();
 
         let day_changed = now.year() != current.year() || now.day_of_year() != current.day_of_year();
-        let hour_changed = day_changed || now.hour() != current.hour();
-        let minute_changed = hour_changed || now.minute() != current.minute();
+        let minute_changed =
+            day_changed || now.hour() != current.hour() || now.minute() != current.minute();
 
-        (day_changed, hour_changed, minute_changed)
+        (day_changed, minute_changed)
     };
 
     if day_changed {
         clock.emit_by_name::<()>("day-changed", &[]);
-    }
-
-    if hour_changed {
-        clock.emit_by_name::<()>("hour-changed", &[]);
     }
 
     if minute_changed {
@@ -225,13 +220,6 @@ impl GcalClock {
         })
     }
 
-    pub fn connect_hour_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
-        self.connect_local("hour-changed", false, move |args| {
-            f(&args[0].get::<GcalClock>().unwrap());
-            None
-        })
-    }
-
     pub fn connect_minute_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
         self.connect_local("minute-changed", false, move |args| {
             f(&args[0].get::<GcalClock>().unwrap());
@@ -267,13 +255,12 @@ mod tests {
                     move |_: &GcalClock| hits.set(hits.get() + 1)
                 };
                 clock.connect_day_changed(counter());
-                clock.connect_hour_changed(counter());
                 clock.connect_minute_changed(counter());
 
-                // A day change emits all three signals.
+                // A day change emits both signals.
                 clock.imp().current.replace(glib::DateTime::now_local().unwrap().add_days(-1).unwrap());
                 update_current_date(&clock);
-                assert_eq!(hits.get(), 3);
+                assert_eq!(hits.get(), 2);
 
                 drop(clock);
                 while context.iteration(false) {}

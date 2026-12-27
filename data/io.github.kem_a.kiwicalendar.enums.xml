@@ -7,7 +7,6 @@
     <value nick="month" value="0"/>
     <value nick="week" value="1"/>
     <value nick="agenda" value="2"/>
-    <value nick="n-views" value="3"/>
   </enum>
   <flags id="io.github.kem_a.kiwicalendar.GcalWeekDay">
     <value nick="invalid" value="0"/>

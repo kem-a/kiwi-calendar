@@ -258,7 +258,6 @@ template $GcalWindow: Adw.ApplicationWindow {
               child: $GcalMonthView month_view {
                 active-date: bind template.active-date bidirectional;
                 create-event => $show_new_event_widget(template) not-swapped;
-                create-event-detailed => $create_event_detailed_cb(template) not-swapped;
                 event-activated => $event_activated(template) not-swapped;
               };
             }

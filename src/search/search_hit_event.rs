@@ -20,7 +20,7 @@
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use std::cell::RefCell;
-use std::sync::OnceLock;
+use std::cmp::Ordering;
 
 use crate::core::calendar::GcalCalendarExt;
 use crate::core::event::GcalEvent;
@@ -44,36 +44,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalSearchHitEvent {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<GcalEvent>("event")
-                        .nick("Event")
-                        .blurb("Event")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "event" => self.event.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "event" => {
-                    assert!(self.event.borrow().is_none());
-                    self.set_event(&value.get::<GcalEvent>().expect("GcalSearchHitEvent needs an event"));
-                }
-                _ => unreachable!(),
-            }
-        }
     }
 
     /*
@@ -93,22 +63,18 @@ mod imp {
             0
         }
 
-        fn compare(&self, b: &GcalSearchHit) -> i32 {
+        fn compare(&self, b: &GcalSearchHit) -> Ordering {
             let event_a = self.obj().event();
             let event_b = b.downcast_ref::<super::GcalSearchHitEvent>().expect("GcalSearchHitEvent").event();
             // time (NULL)
             let now_utc = glib::real_time() / 1_000_000;
 
-            let result = event_a.compare_with_current(&event_b, now_utc);
-            if result != 0 {
-                return result;
-            }
+            event_a.compare_with_current(&event_b, now_utc).then_with(|| {
+                let calendar_a = event_a.calendar().expect("event without calendar");
+                let calendar_b = event_b.calendar().expect("event without calendar");
 
-            let calendar_a = event_a.calendar().expect("event without calendar");
-            let calendar_b = event_b.calendar().expect("event without calendar");
-
-            // g_strcmp0 (name_b, name_a)
-            calendar_b.name().cmp(&calendar_a.name()) as i32
+                calendar_b.name().cmp(&calendar_a.name())
+            })
         }
     }
 
@@ -117,11 +83,10 @@ mod imp {
      */
 
     impl GcalSearchHitEvent {
-        fn set_event(&self, event: &GcalEvent) {
+        pub(super) fn set_event(&self, event: &GcalEvent) {
             self.event.replace(Some(event.clone()));
 
             let search_hit = self.obj();
-            search_hit.set_id(Some(&event.uid()));
             search_hit.set_title(Some(&event.summary()));
 
             let mut date_string = event.format_date().to_string();
@@ -152,7 +117,9 @@ glib::wrapper! {
 
 impl GcalSearchHitEvent {
     pub fn new(event: &GcalEvent) -> GcalSearchHitEvent {
-        glib::Object::builder().property("event", event).build()
+        let hit: GcalSearchHitEvent = glib::Object::new();
+        hit.imp().set_event(event);
+        hit
     }
 
     pub fn event(&self) -> GcalEvent {

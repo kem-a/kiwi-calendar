@@ -16,9 +16,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use std::cell::OnceCell;
-use std::sync::OnceLock;
 
-use glib::prelude::*;
 use glib::subclass::prelude::*;
 
 use crate::enums::{GcalEventAttendeePartStat, GcalEventAttendeeRole, GcalEventAttendeeType};
@@ -78,60 +76,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalEventAttendee {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The display name (common name) of the attendee.
-                    glib::ParamSpecString::builder("name").read_only().build(),
-                    // The calendar user type of the attendee.
-                    glib::ParamSpecEnum::builder_with_default("type", GcalEventAttendeeType::None)
-                        .read_only()
-                        .build(),
-                    // The mailto of the attendee that self is delegated from.
-                    glib::ParamSpecString::builder("delegated-from").read_only().build(),
-                    // The mailto of the attendee that self is delegating to.
-                    glib::ParamSpecString::builder("delegated-to").read_only().build(),
-                    // The language (for text) of the attendee.
-                    glib::ParamSpecString::builder("language").read_only().build(),
-                    // Group or list membership.
-                    glib::ParamSpecString::builder("member").read_only().build(),
-                    // The participation status response of the attendee.
-                    glib::ParamSpecEnum::builder_with_default("participation-status", GcalEventAttendeePartStat::None)
-                        .read_only()
-                        .build(),
-                    // Participation role of the attendee (e.g. "required", "optional").
-                    glib::ParamSpecEnum::builder_with_default("role", GcalEventAttendeeRole::None)
-                        .read_only()
-                        .build(),
-                    // Whether this attendee requires RSVP or not.
-                    glib::ParamSpecBoolean::builder("requires-rsvp").read_only().build(),
-                    // The mailto of the user that is acting on behalf of this attendee.
-                    glib::ParamSpecString::builder("sent-by").read_only().build(),
-                    // The "value" of the ECalComponentAttendee: the email address or, more
-                    // generally, the URI of the attendee, which can also be a resource/room.
-                    glib::ParamSpecString::builder("uri").read_only().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-            match pspec.name() {
-                "name" => obj.name().to_value(),
-                "type" => obj.attendee_type().to_value(),
-                "delegated-from" => obj.delegated_from().to_value(),
-                "delegated-to" => obj.delegated_to().to_value(),
-                "language" => obj.language().to_value(),
-                "member" => obj.member().to_value(),
-                "participation-status" => obj.part_status().to_value(),
-                "role" => obj.role().to_value(),
-                "requires-rsvp" => obj.requires_rsvp().to_value(),
-                "sent-by" => obj.sent_by().to_value(),
-                "uri" => obj.uri().to_value(),
-                _ => unreachable!(),
-            }
-        }
     }
 }
 

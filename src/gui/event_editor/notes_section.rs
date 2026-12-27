@@ -17,13 +17,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::OnceCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::core::event::GcalEvent;
-use crate::utils::gui_utils::gcal_template_handler_id;
+use crate::utils::gui_utils::BlockableHandlers;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,
@@ -40,7 +39,7 @@ mod imp {
         pub(super) notes_row: TemplateChild<GcalNotesRow>,
 
         // The template handler C blocks with g_signal_handlers_block_by_func()
-        pub(super) text_changed_handler: OnceCell<glib::SignalHandlerId>,
+        handlers: BlockableHandlers,
     }
 
     #[glib::object_subclass]
@@ -69,7 +68,6 @@ mod imp {
          * Callbacks
          */
 
-        #[template_callback]
         fn on_notes_row_text_changed_cb(&self) {
             let Some(event) = self.obj().event() else {
                 return;
@@ -84,8 +82,12 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            let handler = gcal_template_handler_id(&*self.notes_row, "notify::text");
-            self.text_changed_handler.set(handler).expect("constructed once");
+            let handler = self.notes_row.connect_text_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.on_notes_row_text_changed_cb()
+            ));
+            self.handlers.add(&*self.notes_row, handler);
         }
     }
     impl WidgetImpl for GcalNotesSection {}
@@ -93,17 +95,9 @@ mod imp {
 
     impl GcalEventEditorSectionImpl for GcalNotesSection {
         fn event_set_cb(&self, event: Option<&GcalEvent>) {
-            let text_changed_handler = self.text_changed_handler.get().expect("found in constructed()");
+            let text = event.map(|event| event.description()).unwrap_or_default();
 
-            self.notes_row.block_signal(text_changed_handler);
-
-            match event {
-                Some(event) => self.notes_row.set_text(&event.description()),
-                // C passes NULL, which gtk_text_buffer_set_text() refuses with a critical.
-                None => self.notes_row.set_text(""),
-            }
-
-            self.notes_row.unblock_signal(text_changed_handler);
+            self.handlers.while_blocked(|| self.notes_row.set_text(text.as_str()));
         }
     }
 }

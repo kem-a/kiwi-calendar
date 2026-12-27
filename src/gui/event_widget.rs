@@ -17,9 +17,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
-use eds::prelude::*;
 use glib::translate::IntoGlib;
 use gtk::gdk;
 use gtk::prelude::*;
@@ -34,7 +32,6 @@ use crate::gui::event_popover::GcalEventPopover;
 use crate::gui::fading_label::GcalFadingLabel;
 use crate::gui::overflow_bin::{GcalOverflowBin, GcalOverflowBinExt};
 use crate::i18n::{c_format, gettext};
-use crate::utils::date_time_utils::gcal_date_time_from_icaltime;
 use crate::utils::utils::{
     gcal_default_application, gcal_util_create_activate_signal_and_shortcuts, gcal_util_get_service_name_from_url,
 };
@@ -62,11 +59,6 @@ fn intensity(c: &gdk::RGBA) -> f64 {
     c.red() as f64 * 0.30 + c.green() as f64 * 0.59 + c.blue() as f64 * 0.11
 }
 
-/// `g_strstrip`: removes leading and trailing ASCII whitespace.
-fn g_strstrip(s: &str) -> &str {
-    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
-}
-
 /// `g_date_time_format()`, empty when the format fails.
 fn format_date_time(dt: &glib::DateTime, format: &str) -> String {
     dt.format(format).map(String::from).unwrap_or_default()
@@ -87,8 +79,9 @@ fn http_uri_flags() -> glib::UriFlags {
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-event-widget.ui")]
+    #[properties(wrapper_type = super::GcalEventWidget, ext_trait)]
     pub struct GcalEventWidget {
         // properties
         pub(super) dt_start: RefCell<Option<glib::DateTime>>,
@@ -104,21 +97,38 @@ mod imp {
         #[template_child]
         pub(super) overflow_bin: TemplateChild<GcalOverflowBin>,
         #[template_child]
-        pub(super) summary_label: TemplateChild<gtk::Widget>,
-        #[template_child]
         pub(super) vertical_box: TemplateChild<gtk::Widget>,
-        #[template_child]
-        pub(super) drag_source: TemplateChild<gtk::DragSource>,
         pub(super) preview_popover: glib::WeakRef<GcalEventPopover>,
 
         // internal data
         pub(super) css_class: RefCell<Option<String>>,
 
+        // The event this widget represents
+        #[property(
+            get,
+            set = |imp: &Self, event: Option<GcalEvent>| imp.obj().set_event(event.as_ref()),
+            explicit_notify,
+            nullable,
+        )]
         pub(super) event: RefCell<Option<GcalEvent>>,
 
         // None until constructed(), which starts horizontal
+        #[property(
+            type = gtk::Orientation,
+            get = Self::orientation,
+            set = Self::set_orientation,
+            override_interface = gtk::Orientable,
+        )]
         pub(super) orientation: Cell<Option<gtk::Orientation>>,
 
+        // Whether to show the start time, end time, or no time for the event. Depending on
+        // the event's kind, it will be an hour or a day.
+        #[property(
+            get,
+            set = |imp: &Self, policy| imp.obj().set_timestamp_policy(policy),
+            explicit_notify,
+            builder(GcalTimestampPolicy::None)
+        )]
         pub(super) timestamp_policy: Cell<GcalTimestampPolicy>,
 
         pub(super) clock_signal_group: OnceCell<glib::SignalGroup>,
@@ -398,7 +408,7 @@ mod imp {
 
             // Append event location
             let location = event.location();
-            let location = g_strstrip(&location);
+            let location = location.trim_ascii();
 
             if !location.is_empty() {
                 // We just check for a parse error; don't care about the URI
@@ -500,46 +510,8 @@ mod imp {
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalEventWidget {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The event this widget represents.
-                    glib::ParamSpecObject::builder::<GcalEvent>("event").explicit_notify().build(),
-                    // The policy for this widget's timestamp.
-                    //
-                    // Whether to show the start time, end time, or no time for the
-                    // event. Depending on the event's kind, it will be an hour or a day.
-                    glib::ParamSpecEnum::builder_with_default("timestamp-policy", GcalTimestampPolicy::None)
-                        .explicit_notify()
-                        .build(),
-                    // The orientation of the event widget.
-                    glib::ParamSpecOverride::for_interface::<gtk::Orientable>("orientation"),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "event" => self.event.borrow().to_value(),
-                "timestamp-policy" => self.timestamp_policy.get().to_value(),
-                "orientation" => self.orientation().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "event" => obj.set_event(value.get::<Option<GcalEvent>>().unwrap().as_ref()),
-                "timestamp-policy" => obj.set_timestamp_policy(value.get().unwrap()),
-                "orientation" => self.set_orientation(value.get().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -778,63 +750,9 @@ impl GcalEventWidget {
         self.update_state(&[gtk::accessible::State::Pressed(gtk::AccessibleTristate::True)]);
     }
 
-    /// `gcal_event_widget_clone`: a new widget for the same event. Renamed so it does not
-    /// shadow `Clone::clone`.
-    pub fn clone_widget(&self) -> GcalEventWidget {
-        glib::Object::builder().property("event", self.event()).build()
-    }
-
     /// Same event UID.
     pub fn equal(&self, other: &GcalEventWidget) -> bool {
         self.event().map(|event| event.uid()) == other.event().map(|event| event.uid())
-    }
-
-    /// Longer widgets first (C: negative when `self` lasts longer).
-    pub fn compare_by_length(&self, other: &GcalEventWidget) -> i32 {
-        let span = |widget: &GcalEventWidget| {
-            let imp = widget.imp();
-            let time_s = widget.date_start().to_unix();
-            let time_e = imp.dt_end.borrow().as_ref().map_or(time_s, |dt_end| dt_end.to_unix());
-
-            time_e - time_s
-        };
-
-        (span(other) - span(self)).signum() as i32
-    }
-
-    pub fn compare_by_start_date(&self, other: &GcalEventWidget) -> i32 {
-        self.date_start().cmp(&other.date_start()) as i32
-    }
-
-    pub fn sort_events(&self, other: &GcalEventWidget) -> i32 {
-        let event1 = self.event().expect("GcalEventWidget has an event");
-        let event2 = other.event().expect("GcalEventWidget has an event");
-
-        let diff = event2.is_multiday() as i32 - event1.is_multiday() as i32;
-
-        if diff != 0 {
-            return diff;
-        }
-
-        let diff = self.compare_by_start_date(other);
-
-        if diff != 0 {
-            return diff;
-        }
-
-        let diff = self.compare_by_length(other);
-
-        if diff != 0 {
-            return diff;
-        }
-
-        let last_modified =
-            |event: &GcalEvent| event.component().get_last_modified().and_then(|itt| gcal_date_time_from_icaltime(&itt));
-
-        match (last_modified(&event1), last_modified(&event2)) {
-            (Some(dt_time1), Some(dt_time2)) => dt_time2.cmp(&dt_time1) as i32,
-            _ => 0,
-        }
     }
 
     /// "activate" is created by `gcal_util_create_activate_signal_and_shortcuts`.

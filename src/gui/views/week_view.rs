@@ -56,8 +56,6 @@ mod imp {
         #[template_child]
         pub(super) header: TemplateChild<GcalWeekHeader>,
         #[template_child]
-        pub(super) hours_bar: TemplateChild<GcalWeekHourBar>,
-        #[template_child]
         pub(super) scrolled_window: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub(super) week_grid: TemplateChild<GcalWeekGrid>,
@@ -76,7 +74,12 @@ mod imp {
         pub(super) initial_zoom_level: Cell<f64>,
         pub(super) zoom_level: Cell<f64>,
 
-        #[property(name = "active-date", get = Self::active_date, set = Self::set_active_date, override_interface = GcalView)]
+        #[property(
+            name = "active-date",
+            get = Self::active_date,
+            set = Self::set_active_date,
+            override_interface = GcalView,
+        )]
         active_date: PhantomData<Option<glib::DateTime>>,
         #[property(name = "time-direction", get = Self::time_direction, override_interface = GcalView)]
         time_direction: PhantomData<gtk::Orientation>,

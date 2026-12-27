@@ -115,7 +115,7 @@ fn range_tree_smaller_range() {
 }
 
 #[test]
-fn range_tree_remove_data() {
+fn range_tree_remove_shared_range() {
     kiwi_calendar::testing::init();
 
     let range_tree = GcalRangeTree::new();
@@ -133,18 +133,18 @@ fn range_tree_remove_data() {
     assert_eq!(range_tree.count_entries_at_range(&range), 3);
 
     // Remove the 2 deadbeefs
-    range_tree.remove_data(&deadbeef);
+    range_tree.remove_range(&range, &deadbeef);
     assert_eq!(range_tree.count_entries_at_range(&range), 2);
 
-    range_tree.remove_data(&deadbeef);
+    range_tree.remove_range(&range, &deadbeef);
     assert_eq!(range_tree.count_entries_at_range(&range), 1);
 
     // Try again
-    range_tree.remove_data(&deadbeef);
+    range_tree.remove_range(&range, &deadbeef);
     assert_eq!(range_tree.count_entries_at_range(&range), 1);
 
     // Remove bad cafe
-    range_tree.remove_data(&badcafe);
+    range_tree.remove_range(&range, &badcafe);
     assert_eq!(range_tree.count_entries_at_range(&range), 0);
 }
 

@@ -47,40 +47,6 @@ template $GcalNewOnlineCalendarPage: Adw.NavigationPage {
             }
           }
 
-          Revealer web_sources_revealer {
-            transition-type: slide_down;
-            transition-duration: 200;
-
-            layout {
-              column: 0;
-              row: 2;
-              column-span: 2;
-            }
-
-            Box web_sources_listbox_box {
-              orientation: vertical;
-              spacing: 6;
-
-              Label web_sources_calendar_label {
-                label: _("Calendars");
-                xalign: 0;
-
-                styles [
-                  "heading",
-                ]
-              }
-
-              ListBox web_sources_listbox {
-                activate-on-single-click: false;
-                selection-mode: none;
-
-                styles [
-                  "calendar-list",
-                ]
-              }
-            }
-          }
-
           Label web_description_label {
             label: _(
               "If the calendar belongs to one of your online accounts, you can add it through the <a href=\"GOA\">online account settings</a>."
@@ -88,11 +54,12 @@ template $GcalNewOnlineCalendarPage: Adw.NavigationPage {
             use-markup: true;
             wrap: true;
             xalign: 0;
+            margin-top: 12;
             activate-link => $on_web_description_label_link_activated_cb(template) not-swapped;
 
             layout {
               column: 0;
-              row: 3;
+              row: 2;
               column-span: 2;
             }
           }
@@ -116,9 +83,8 @@ template $GcalNewOnlineCalendarPage: Adw.NavigationPage {
   };
 }
 
-Adw.MessageDialog credentials_dialog {
+Adw.AlertDialog credentials_dialog {
   heading: _("Credentials");
-  hide-on-close: true;
 
   extra-child: Adw.Clamp {
     ListBox {

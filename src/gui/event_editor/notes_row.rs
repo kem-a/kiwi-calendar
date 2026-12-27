@@ -23,7 +23,6 @@
 //! allowing to use multiple lines.
 
 use std::cell::{Cell, OnceCell};
-use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -50,9 +49,11 @@ fn color_stops() -> [gsk::ColorStop; 2] {
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-notes-row.ui")]
+    #[properties(wrapper_type = super::GcalNotesRow)]
     pub struct GcalNotesRow {
+        #[property(name = "text", type = String, get = Self::text, set = Self::set_text, explicit_notify)]
         #[template_child]
         pub(super) text_view: TemplateChild<gtk::TextView>,
         #[template_child]
@@ -67,6 +68,8 @@ mod imp {
         pub(super) animation: OnceCell<adw::TimedAnimation>,
 
         pub(super) has_text: Cell<bool>,
+        // Whether the text can be modified by the user
+        #[property(get, set = Self::set_editable, explicit_notify)]
         pub(super) editable: Cell<bool>,
     }
 
@@ -251,6 +254,36 @@ mod imp {
                 .scale(factor as f32, factor as f32);
             self.visible_title.allocate(width, height, baseline, Some(transform));
         }
+
+        fn set_editable(&self, editable: bool) {
+            if self.editable.get() == editable {
+                return;
+            }
+
+            self.editable.set(editable);
+
+            self.text_view.set_cursor_visible(editable || self.has_text.get());
+
+            self.obj().notify_editable();
+        }
+
+        fn text(&self) -> String {
+            let buffer = self.text_view.buffer();
+            let (start, end) = buffer.bounds();
+            buffer.text(&start, &end, false).into()
+        }
+
+        fn set_text(&self, text: String) {
+            if self.text() == text {
+                return;
+            }
+
+            self.text_view.buffer().set_text(&text);
+
+            self.update_widgets();
+
+            self.obj().notify_text();
+        }
     }
 
     // The C measure function takes no user data: the last child's size wins.
@@ -267,47 +300,8 @@ mod imp {
         (minimum, natural, -1, -1)
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalNotesRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // GcalNotesRow:editable:
-                    //
-                    // Whether the text can be modified by the user.
-                    glib::ParamSpecBoolean::builder("editable")
-                        .default_value(false)
-                        .explicit_notify()
-                        .build(),
-                    // GcalNotesRow:text:
-                    //
-                    // The text content of the GcalNotesRow.
-                    glib::ParamSpecString::builder("text").explicit_notify().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "editable" => obj.editable().to_value(),
-                "text" => obj.text().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "editable" => obj.set_editable(value.get().unwrap()),
-                // C passes NULL on to gtk_text_buffer_set_text(), which refuses it.
-                "text" => obj.set_text(value.get::<Option<&str>>().unwrap().unwrap_or_default()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -401,51 +395,6 @@ impl GcalNotesRow {
     /// Creates a new notes row.
     pub fn new() -> GcalNotesRow {
         glib::Object::new()
-    }
-
-    /// Whether the text is editable.
-    pub fn editable(&self) -> bool {
-        self.imp().editable.get()
-    }
-
-    /// Sets the editability of `self`.
-    pub fn set_editable(&self, editable: bool) {
-        let imp = self.imp();
-
-        if imp.editable.get() == editable {
-            return;
-        }
-
-        imp.editable.set(editable);
-
-        imp.text_view.set_cursor_visible(editable || imp.has_text.get());
-
-        self.notify("editable");
-    }
-
-    /// The current text.
-    pub fn text(&self) -> glib::GString {
-        let buffer = self.imp().text_view.buffer();
-        let (start, end) = buffer.bounds();
-        buffer.text(&start, &end, false)
-    }
-
-    /// Deletes the content of `self` and inserts `text`.
-    pub fn set_text(&self, text: &str) {
-        let imp = self.imp();
-
-        let current_text = self.text();
-
-        if current_text == text {
-            return;
-        }
-
-        let buffer = imp.text_view.buffer();
-        buffer.set_text(text);
-
-        imp.update_widgets();
-
-        self.notify("text");
     }
 }
 

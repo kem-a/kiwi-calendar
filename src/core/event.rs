@@ -26,8 +26,8 @@
 //! error is `GcalEventError::InvalidStartDate`.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use eds::prelude::*;
 use gio::prelude::*;
@@ -44,7 +44,8 @@ use crate::enums::GcalTimeFormat;
 use crate::gui::application::GcalApplication;
 use crate::i18n::{c_format, gettext};
 use crate::utils::date_time_utils::{
-    gcal_date_time_is_date, gcal_date_time_to_icaltime, gcal_set_date_time, gcal_timezone_lookup_icaltimezone,
+    date_from_date_time, gcal_date_time_is_date, gcal_date_time_new_from_icaltime, gcal_date_time_to_icaltime,
+    gcal_set_date_time, gcal_timezone_lookup_icaltimezone,
 };
 use crate::utils::utils::{gcal_util_format_utc_offset, gcal_util_get_alarm_trigger_minutes, gcal_util_get_desc_from_component};
 
@@ -61,11 +62,20 @@ pub enum GcalEventError {
 mod imp {
     use super::*;
 
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::GcalEvent, ext_trait)]
     pub struct GcalEvent {
         pub(super) uid: RefCell<Option<String>>,
         pub(super) has_recurrence: Cell<bool>,
 
         // These are cached, because ECalComponent returns newly allocated data for them
+        #[property(
+            type = Option<String>,
+            get,
+            set = |imp: &Self, summary: Option<String>| imp.obj().set_summary(summary.as_deref()),
+            explicit_notify,
+            nullable,
+        )]
         pub(super) summary: RefCell<Option<String>>,
         pub(super) location: RefCell<Option<String>>,
 
@@ -77,6 +87,7 @@ mod imp {
         pub(super) dt_end: RefCell<Option<glib::DateTime>>,
         pub(super) range: RefCell<Option<GcalRange>>,
 
+        #[property(get, set = |imp: &Self, color: gdk::RGBA| imp.obj().set_color(&color), explicit_notify)]
         pub(super) color: RefCell<gdk::RGBA>,
         pub(super) color_binding: RefCell<Option<glib::Binding>>,
 
@@ -87,8 +98,24 @@ mod imp {
         pub(super) attendees: gio::ListStore,
         pub(super) organizer: RefCell<Option<GcalEventOrganizer>>,
 
-        pub(super) component: OnceCell<eds::ECalComponent>,
+        // Construct properties are set in this order: the calendar, then the component
+        #[property(
+            get,
+            set = |imp: &Self, calendar: Option<GcalCalendar>| imp.obj().set_calendar(calendar.as_ref()),
+            construct,
+            explicit_notify,
+            nullable,
+        )]
         pub(super) calendar: RefCell<Option<GcalCalendar>>,
+        #[property(
+            type = Option<eds::ECalComponent>,
+            get = |imp: &Self| imp.component.get().cloned(),
+            set = Self::set_component,
+            construct_only,
+            explicit_notify,
+            nullable,
+        )]
+        pub(super) component: OnceCell<eds::ECalComponent>,
 
         pub(super) recurrence: RefCell<Option<GcalRecurrence>>,
     }
@@ -126,156 +153,18 @@ mod imp {
         type Interfaces = (gio::Initable,);
     }
 
+    impl GcalEvent {
+        fn set_component(&self, component: Option<eds::ECalComponent>) {
+            if let Some(component) = component {
+                self.obj().set_component_internal(&component);
+            }
+        }
+    }
+
+    #[glib::derived_properties]
     impl ObjectImpl for GcalEvent {
         // Installed in the order of the C property enum, which decides the order in which
         // the construct properties ("calendar", then "component") are set.
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // Whether the event is all day or not.
-                    glib::ParamSpecBoolean::builder("all-day")
-                        .nick("If event is all day")
-                        .blurb("Whether the event is all day or not")
-                        .explicit_notify()
-                        .build(),
-                    // The GcalCalendar this event belongs to.
-                    glib::ParamSpecObject::builder::<GcalCalendar>("calendar")
-                        .nick("Calendar")
-                        .blurb("The calendar this event belongs to")
-                        .construct()
-                        .explicit_notify()
-                        .build(),
-                    // The color of the event.
-                    glib::ParamSpecBoxed::builder::<gdk::RGBA>("color")
-                        .nick("Color of the event")
-                        .blurb("The color of the event")
-                        .explicit_notify()
-                        .build(),
-                    // The ECalComponent of this event.
-                    glib::ParamSpecObject::builder::<eds::ECalComponent>("component")
-                        .nick("Component")
-                        .blurb("The ECalComponent of the event")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                    // The description of the event.
-                    glib::ParamSpecString::builder("description")
-                        .nick("Description of the event")
-                        .blurb("The description of the event")
-                        .default_value(Some(""))
-                        .explicit_notify()
-                        .build(),
-                    // The end date of the event.
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("date-end")
-                        .nick("End date of the event")
-                        .blurb("The end date of the event")
-                        .explicit_notify()
-                        .build(),
-                    // The start date of the event.
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("date-start")
-                        .nick("Start date of the event")
-                        .blurb("The start date of the event")
-                        .explicit_notify()
-                        .build(),
-                    // The location of the event.
-                    glib::ParamSpecString::builder("location")
-                        .nick("Location of the event")
-                        .blurb("The location of the event")
-                        .default_value(Some(""))
-                        .explicit_notify()
-                        .build(),
-                    // The range of the event, as a combination of the start and end dates.
-                    glib::ParamSpecBoxed::builder::<GcalRange>("range")
-                        .nick("Range of the event")
-                        .blurb("The time range of the event")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    // The summary of the event.
-                    glib::ParamSpecString::builder("summary")
-                        .nick("Summary of the event")
-                        .blurb("The summary of the event")
-                        .default_value(Some(""))
-                        .explicit_notify()
-                        .build(),
-                    // The timezone of the event. Installed but never implemented in C.
-                    glib::ParamSpecBoxed::builder::<glib::TimeZone>("timezone")
-                        .nick("Timezone of the event")
-                        .blurb("The timezone of the event")
-                        .explicit_notify()
-                        .build(),
-                    // The unique identifier of the event.
-                    glib::ParamSpecString::builder("uid")
-                        .nick("Identifier of the event")
-                        .blurb("The unique identifier of the event")
-                        .default_value(Some(""))
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    // Whether the event has recurrence or not.
-                    glib::ParamSpecBoolean::builder("has-recurrence")
-                        .nick("If event has recurrence")
-                        .blurb("Whether the event has recurrence or not")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    // The recurrence-rules property of the event.
-                    glib::ParamSpecBoxed::builder::<GcalRecurrence>("recurrence")
-                        .nick("Recurrence property of the event")
-                        .blurb("The recurrence property of the event")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-            match pspec.name() {
-                "all-day" => self.all_day.get().to_value(),
-                "color" => self.color.borrow().to_value(),
-                "calendar" => self.calendar.borrow().to_value(),
-                "component" => self.component.get().cloned().to_value(),
-                "date-end" => self.dt_end.borrow().clone().or_else(|| self.dt_start.borrow().clone()).to_value(),
-                "date-start" => self.dt_start.borrow().to_value(),
-                "description" => obj.description().to_value(),
-                "location" => self.location.borrow().to_value(),
-                "range" => obj.range().to_value(),
-                "summary" => self.summary.borrow().to_value(),
-                "uid" => self.uid.borrow().to_value(),
-                "has-recurrence" => self.has_recurrence.get().to_value(),
-                "recurrence" => self.recurrence.borrow().to_value(),
-                // "timezone" has no getter in C
-                _ => pspec.default_value().clone(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            let obj = self.obj();
-            match pspec.name() {
-                "all-day" => obj.set_all_day(value.get().unwrap()),
-                "calendar" => obj.set_calendar(value.get::<Option<GcalCalendar>>().unwrap().as_ref()),
-                "color" => {
-                    if let Some(color) = value.get::<Option<gdk::RGBA>>().unwrap() {
-                        obj.set_color(&color);
-                    }
-                }
-                "component" => {
-                    if let Some(component) = value.get::<Option<eds::ECalComponent>>().unwrap() {
-                        obj.set_component_internal(&component);
-                    }
-                }
-                "date-end" => obj.set_date_end_internal(value.get::<Option<glib::DateTime>>().unwrap().as_ref()),
-                "date-start" => obj.set_date_start_internal(value.get::<Option<glib::DateTime>>().unwrap().as_ref()),
-                "description" => obj.set_description(value.get::<Option<String>>().unwrap().as_deref()),
-                "location" => obj.set_location(value.get::<Option<String>>().unwrap().as_deref()),
-                "summary" => obj.set_summary(value.get::<Option<String>>().unwrap().as_deref()),
-                "recurrence" => obj.set_recurrence(value.get::<Option<GcalRecurrence>>().unwrap().as_ref()),
-                // "timezone" has no setter in C
-                _ => {}
-            }
-        }
     }
 
     /*
@@ -298,18 +187,9 @@ glib::wrapper! {
  * Auxiliary methods
  */
 
-fn date_from_date_time(dt: &glib::DateTime) -> glib::Date {
-    // SAFETY: from_glib maps every value, out of range ones to __Unknown.
-    let month: glib::DateMonth = unsafe { from_glib(dt.month()) };
-
-    glib::Date::from_dmy(dt.day_of_month() as u8, month, dt.year() as u16)
-        .expect("a GDateTime always holds a valid date")
-}
-
 impl GcalEvent {
     fn clear_range(&self) {
         self.imp().range.replace(None);
-        self.notify("range");
     }
 
     fn get_timezone_from_ical(&self, comp: &eds::ECalComponentDateTime) -> glib::TimeZone {
@@ -394,7 +274,6 @@ impl GcalEvent {
         };
 
         imp.uid.replace(Some(new_uid));
-        self.notify("uid");
     }
 
     fn load_alarms(&self) {
@@ -445,7 +324,7 @@ impl GcalEvent {
 
         let date = start_value.normalize().expect("i_cal_time_normalize");
         let zone_start = self.get_timezone_from_ical(&start);
-        let date_start = new_date_time_from_icaltime(&zone_start, &date).ok_or_else(|| self.invalid_start_date_error())?;
+        let date_start = gcal_date_time_new_from_icaltime(&zone_start, &date).ok_or_else(|| self.invalid_start_date_error())?;
         let start_is_all_day = gcal_date_time_is_date(&date_start);
 
         imp.dt_start.replace(Some(date_start.clone()));
@@ -455,7 +334,7 @@ impl GcalEvent {
         let date_end = end.and_then(|end| {
             let date = end.get_value()?.normalize().expect("i_cal_time_normalize");
             let zone_end = self.get_timezone_from_ical(&end);
-            new_date_time_from_icaltime(&zone_end, &date)
+            gcal_date_time_new_from_icaltime(&zone_end, &date)
         });
 
         match date_end {
@@ -507,9 +386,6 @@ impl GcalEvent {
             self.load_attendees();
         }
 
-        self.notify("has-recurrence");
-        self.notify("recurrence");
-
         Ok(())
     }
 
@@ -532,8 +408,6 @@ impl GcalEvent {
             component.set_dtend(component_dt.as_ref());
             component.commit_sequence();
 
-            self.notify("date-end");
-
             self.clear_range();
         }
     }
@@ -546,8 +420,6 @@ impl GcalEvent {
 
             component.set_dtstart(component_dt.as_ref());
             component.commit_sequence();
-
-            self.notify("date-start");
 
             self.clear_range();
         }
@@ -584,8 +456,6 @@ impl GcalEvent {
 
         if imp.all_day.get() != all_day {
             imp.all_day.set(all_day);
-
-            self.notify("all-day");
 
             self.clear_range();
         }
@@ -679,8 +549,6 @@ impl GcalEvent {
             }
 
             component.commit_sequence();
-
-            self.notify("description");
         }
     }
 
@@ -781,8 +649,6 @@ impl GcalEvent {
             component.commit_sequence();
 
             imp.location.replace(Some(location.unwrap_or("").to_owned()));
-
-            self.notify("location");
         }
     }
 
@@ -880,63 +746,26 @@ impl GcalEvent {
     /// `gcal_event_compare (self, event2)`. Compares the start dates of the events and,
     /// when they have the same date (time is ignored), the "all-day" property is the
     /// tiebreaker criteria. Events with equal start dates are sorted by the length.
-    pub fn compare(&self, event2: &GcalEvent) -> i32 {
-        let all_day1 = self.all_day();
-        let all_day2 = event2.all_day();
+    pub fn compare(&self, event2: &GcalEvent) -> Ordering {
+        let duration = |event: &GcalEvent| event.date_end().difference(&event.date_start());
 
-        // When the start date is the same, the priority is:
-        //  1. Whether the event is all day or not
-        //  2. The start date
-        //  3. The event duration
-        if all_day1 != all_day2 {
-            return all_day2 as i32 - all_day1 as i32;
-        }
-
-        let start_date_diff = self.date_start().cmp(&event2.date_start()) as i32;
-
-        if start_date_diff != 0 {
-            return start_date_diff;
-        }
-
-        let span1 = self.date_start().difference(&self.date_end()).as_microseconds();
-        let span2 = event2.date_start().difference(&event2.date_end()).as_microseconds();
-
-        // C returns the gint64 difference truncated to gint, which gives the wrong sign for
-        // durations ~35 minutes apart; Rust's sort may panic on such an inconsistent order,
-        // so return the sign of the full difference instead.
-        (span2 - span1).signum() as i32
+        // All-day events first, then the earlier and the shorter ones
+        event2
+            .all_day()
+            .cmp(&self.all_day())
+            .then_with(|| self.date_start().cmp(&event2.date_start()))
+            .then_with(|| duration(self).cmp(&duration(event2)))
     }
 
-    /// Compares `self` and `event2` relative to `current_time` (a Unix timestamp, `time_t`);
-    /// the closest an event is from `current_time`, the more priority it has.
-    ///
-    /// Returns -1, 0 and 1 if `self` is, respectively, farther, equal or closer from
-    /// `current_time` relative to `event2`.
-    pub fn compare_with_current(&self, event2: &GcalEvent, current_time: i64) -> i32 {
-        let time1 = self.date_start().to_unix();
-        let time2 = event2.date_start().to_unix();
-        let diff1 = time1 - current_time;
-        let diff2 = time2 - current_time;
+    /// Compares `self` and `event2` relative to `current_time` (a Unix timestamp): events that
+    /// start now or later come first, and in both groups the closest one comes first.
+    pub fn compare_with_current(&self, event2: &GcalEvent, current_time: i64) -> Ordering {
+        let key = |event: &GcalEvent| {
+            let diff = event.date_start().to_unix() - current_time;
+            (diff < 0, diff.abs())
+        };
 
-        if diff1 != diff2 {
-            if diff1 == 0 {
-                return -1;
-            } else if diff2 == 0 {
-                return 1;
-            }
-
-            if diff1 > 0 && diff2 < 0 {
-                return -1;
-            } else if diff2 > 0 && diff1 < 0 {
-                return 1;
-            } else if diff1 < 0 && diff2 < 0 {
-                return (diff1.abs() - diff2.abs()).signum() as i32;
-            } else if diff1 > 0 && diff2 > 0 {
-                return (diff1 - diff2).signum() as i32;
-            }
-        }
-
-        0
+        key(self).cmp(&key(event2))
     }
 
     /// Sets the recurrence struct of the event to `recur` and adds the corresponding
@@ -1109,20 +938,4 @@ impl GcalEvent {
             && self.description() == event2.description()
             && self.location() == event2.location()
     }
-}
-
-/// `g_date_time_new()` with the fields of `date`; the time is zero for DATE values.
-fn new_date_time_from_icaltime(zone: &glib::TimeZone, date: &eds::ICalTime) -> Option<glib::DateTime> {
-    let is_date = date.is_date();
-
-    glib::DateTime::new(
-        zone,
-        date.get_year(),
-        date.get_month(),
-        date.get_day(),
-        if is_date { 0 } else { date.get_hour() },
-        if is_date { 0 } else { date.get_minute() },
-        if is_date { 0.0 } else { date.get_second() as f64 },
-    )
-    .ok()
 }

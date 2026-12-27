@@ -643,14 +643,10 @@ fn agenda_view_day_filters_events() {
     assert_eq!(day.model(), None);
 
     let date_notify = count_notify(&day, "date");
-    let model_notify = count_notify(&day, "model");
     let n_items_notify = count_notify(&day, "n-items");
 
     day.set_model(Some(store.upcast_ref()));
-    assert_eq!(model_notify.get(), 1);
     assert_eq!(day.model().as_ref(), Some(store.upcast_ref()));
-    day.set_model(Some(store.upcast_ref()));
-    assert_eq!(model_notify.get(), 1);
 
     // No date, no events
     assert_eq!(day.n_items(), 0);
@@ -683,13 +679,12 @@ fn agenda_view_day_filters_events() {
     let item = day.item(0).and_downcast::<GcalAgendaViewItem>().unwrap();
     assert_eq!(item.event().as_ref(), Some(&tomorrow));
 
-    day.set_date(None);
+    day.set_date(None::<glib::DateTime>);
     assert_eq!(day.date(), None);
     assert_eq!(day.n_items(), 0);
 
     day.set_model(None);
     assert_eq!(day.model(), None);
-    assert_eq!(model_notify.get(), 2);
 }
 
 /*

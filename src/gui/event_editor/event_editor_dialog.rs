@@ -114,8 +114,9 @@ fn fetch_template_event(event: &GcalEvent) -> Result<GcalEvent, glib::Error> {
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-event-editor-dialog.ui")]
+    #[properties(wrapper_type = super::GcalEventEditorDialog)]
     pub struct GcalEventEditorDialog {
         #[template_child]
         pub(super) calendar_combo_row: TemplateChild<GcalCalendarComboRow>,
@@ -137,6 +138,8 @@ mod imp {
         pub(super) attendee_details_page: TemplateChild<GcalAttendeeDetailsPage>,
 
         pub(super) event: RefCell<Option<GcalEvent>>,
+        // The copy being edited; unset before present_event()
+        #[property(name = "event", get, explicit_notify)]
         pub(super) edited_event: RefCell<Option<GcalEvent>>,
 
         pub(super) read_only_calendar_model: RefCell<Option<gio::ListStore>>,
@@ -145,6 +148,8 @@ mod imp {
 
         // flags
         pub(super) event_is_new: Cell<bool>,
+        // Whether the current event can be edited or not
+        #[property(get, set = Self::set_writable, explicit_notify)]
         pub(super) writable: Cell<bool>,
     }
 
@@ -208,7 +213,7 @@ mod imp {
                     ),
                 );
             } else {
-                dialog.emit_by_name::<()>("remove-event", &[&edited_event, &(mod_ as i32)]);
+                dialog.emit_by_name::<()>("remove-event", &[&edited_event, &mod_]);
                 imp.clear_and_hide_dialog();
             }
         }
@@ -234,7 +239,7 @@ mod imp {
 
             self.writable.set(writable);
 
-            self.obj().notify("writable");
+            self.obj().notify_writable();
         }
 
         pub(super) fn set_event(&self, event: Option<&GcalEvent>, new_event: bool) {
@@ -394,7 +399,7 @@ mod imp {
                 return;
             }
 
-            self.obj().emit_by_name::<()>("remove-event", &[event, &(mod_type as i32)]);
+            self.obj().emit_by_name::<()>("remove-event", &[event, &mod_type]);
             self.clear_and_hide_dialog();
         }
 
@@ -425,51 +430,15 @@ mod imp {
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalEventEditorDialog {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The #GcalEvent being edited.
-                    glib::ParamSpecObject::builder::<GcalEvent>("event")
-                        .nick("event of the dialog")
-                        .blurb("The event being edited")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    // Whether the current event can be edited or not.
-                    glib::ParamSpecBoolean::builder("writable")
-                        .nick("Whether the current event can be edited")
-                        .blurb("Whether the current event can be edited or not")
-                        .default_value(false)
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "event" => self.edited_event.borrow().to_value(),
-                "writable" => self.writable.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "writable" => self.set_writable(value.get().expect("a boolean")),
-                _ => unreachable!(),
-            }
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
                 vec![
                     Signal::builder("remove-event")
                         .run_first()
-                        .param_types([GcalEvent::static_type(), i32::static_type()])
+                        .param_types([GcalEvent::static_type(), GcalRecurrenceModType::static_type()])
                         .build(),
                     // Emitted when a [class@Gcal.EventEditorSection] requests to validate the event.
                     Signal::builder("validation-requested").run_first().build(),
@@ -502,11 +471,6 @@ impl GcalEventEditorDialog {
         glib::Object::new()
     }
 
-    /// The copy being edited (the "event" property); `None` before `present_event`.
-    pub fn event(&self) -> Option<GcalEvent> {
-        self.imp().edited_event.borrow().clone()
-    }
-
     /// Edits a copy of `event` and presents the dialog over `parent`.
     pub fn present_event(&self, parent: &impl IsA<gtk::Widget>, event: &GcalEvent, new_event: bool) {
         let imp = self.imp();
@@ -520,7 +484,7 @@ impl GcalEventEditorDialog {
         imp.summary_section.grab_focus();
     }
 
-    /// "remove-event": the user deleted `event`. C passes the mod type as `G_TYPE_INT`.
+    /// "remove-event": the user deleted `event`.
     pub fn connect_remove_event<F: Fn(&Self, &GcalEvent, GcalRecurrenceModType) + 'static>(
         &self,
         f: F,
@@ -528,8 +492,8 @@ impl GcalEventEditorDialog {
         self.connect_closure(
             "remove-event",
             false,
-            glib::closure_local!(move |dialog: &GcalEventEditorDialog, event: &GcalEvent, mod_type: i32| {
-                f(dialog, event, GcalRecurrenceModType::try_from(mod_type).unwrap_or_default());
+            glib::closure_local!(move |dialog: &GcalEventEditorDialog, event: &GcalEvent, mod_type: GcalRecurrenceModType| {
+                f(dialog, event, mod_type);
             }),
         )
     }

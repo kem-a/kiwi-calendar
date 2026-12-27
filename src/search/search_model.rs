@@ -20,6 +20,7 @@
 use gio::prelude::*;
 use gio::subclass::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::core::event::GcalEvent;
@@ -38,16 +39,8 @@ type WaitForHitsResult = gio::GioFutureResult<Result<(), glib::Error>>;
  * Callbacks
  */
 
-fn compare_search_hits_cb(hit_a: &GcalSearchHit, hit_b: &GcalSearchHit) -> i32 {
-    /* Priority */
-    let result = hit_a.priority().wrapping_sub(hit_b.priority());
-
-    if result != 0 {
-        return result;
-    }
-
-    /* Compare func */
-    hit_a.compare(hit_b)
+fn compare_search_hits_cb(hit_a: &GcalSearchHit, hit_b: &GcalSearchHit) -> Ordering {
+    hit_a.priority().cmp(&hit_b.priority()).then_with(|| hit_a.compare(hit_b))
 }
 
 fn event_to_search_hit_func(item: &glib::Object) -> glib::Object {
@@ -82,7 +75,7 @@ mod imp {
             sorter.set_sort_func(|a, b| {
                 let hit_a = a.downcast_ref::<GcalSearchHit>().unwrap();
                 let hit_b = b.downcast_ref::<GcalSearchHit>().unwrap();
-                compare_search_hits_cb(hit_a, hit_b).cmp(&0).into()
+                compare_search_hits_cb(hit_a, hit_b).into()
             });
 
             let sort_model = glib::Object::builder::<gtk::SortListModel>()
@@ -264,9 +257,9 @@ mod tests {
                 self.priority.get()
             }
 
-            fn compare(&self, b: &GcalSearchHit) -> i32 {
+            fn compare(&self, b: &GcalSearchHit) -> Ordering {
                 match b.downcast_ref::<super::GcalTestSearchHit>() {
-                    Some(b) => self.rank.get() - b.imp().rank.get(),
+                    Some(b) => self.rank.cmp(&b.imp().rank),
                     None => self.parent_compare(b),
                 }
             }
@@ -305,7 +298,7 @@ mod tests {
     }
 
     fn sorted_titles(mut hits: Vec<GcalSearchHit>) -> Vec<String> {
-        hits.sort_by(|a, b| compare_search_hits_cb(a, b).cmp(&0));
+        hits.sort_by(compare_search_hits_cb);
         hits.iter().map(|hit| hit.title().unwrap().to_string()).collect()
     }
 
@@ -320,15 +313,15 @@ mod tests {
         let a = test_hit("a", 3, 7);
         let b = test_hit("b", 0, 2);
         assert_eq!(a.priority(), 3);
-        assert_eq!(a.compare(&b), 5);
-        assert_eq!(b.compare(&a), -5);
+        assert_eq!(a.compare(&b), Ordering::Greater);
+        assert_eq!(b.compare(&a), Ordering::Less);
 
-        // Unknown hit types chain up to the base class, which returns 0
+        // Unknown hit types chain up to the base class, where all are equal
         let default_hit: GcalTestDefaultSearchHit = glib::Object::new();
-        assert_eq!(a.compare(&default_hit), 0);
+        assert_eq!(a.compare(&default_hit), Ordering::Equal);
         assert_eq!(default_hit.priority(), 0);
-        assert_eq!(default_hit.compare(&a), 0);
-        assert_eq!(GcalSearchHit::new().compare(&a), 0);
+        assert_eq!(default_hit.compare(&a), Ordering::Equal);
+        assert_eq!(GcalSearchHit::new().compare(&a), Ordering::Equal);
     }
 
     #[test]
@@ -337,8 +330,8 @@ mod tests {
 
         let low_rank_high_priority = test_hit("p1-r0", 1, 0);
         let high_rank = test_hit("p0-r5", 0, 5);
-        assert!(compare_search_hits_cb(&low_rank_high_priority, &high_rank) > 0);
-        assert!(compare_search_hits_cb(&high_rank, &low_rank_high_priority) < 0);
+        assert_eq!(compare_search_hits_cb(&low_rank_high_priority, &high_rank), Ordering::Greater);
+        assert_eq!(compare_search_hits_cb(&high_rank, &low_rank_high_priority), Ordering::Less);
 
         let hits = vec![
             test_hit("p2-r0", 2, 0),
@@ -352,7 +345,7 @@ mod tests {
 
         // Same priority and an equal compare(): the hits are equal
         let default_hit: GcalTestDefaultSearchHit = glib::Object::new();
-        assert_eq!(compare_search_hits_cb(default_hit.upcast_ref(), &GcalSearchHit::new()), 0);
+        assert_eq!(compare_search_hits_cb(default_hit.upcast_ref(), &GcalSearchHit::new()), Ordering::Equal);
     }
 
     #[test]

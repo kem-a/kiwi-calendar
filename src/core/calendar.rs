@@ -129,12 +129,49 @@ mod imp {
         visible_changed: Option<glib::SignalHandlerId>,
     }
 
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::GcalCalendar, ext_trait)]
     pub struct GcalCalendar {
+        #[property(
+            type = gdk::RGBA,
+            get = |imp: &Self| GcalCalendarExt::color(&*imp.obj()),
+            set = |imp: &Self, color: gdk::RGBA| GcalCalendarExt::set_color(&*imp.obj(), &color),
+            explicit_notify,
+        )]
         pub(super) color: Mutex<gdk::RGBA>,
+        #[property(
+            name = "name",
+            type = Option<String>,
+            get = |imp: &Self| GcalCalendarExt::name(&*imp.obj()).map(String::from),
+            set = Self::set_name,
+            explicit_notify,
+            nullable,
+        )]
+        #[property(
+            name = "read-only",
+            type = bool,
+            get = |imp: &Self| GcalCalendarExt::is_read_only(&*imp.obj()),
+            explicit_notify,
+        )]
+        #[property(get, set, construct_only, explicit_notify)]
         pub(super) source: OnceLock<eds::ESource>,
+        #[property(
+            type = Option<eds::ESource>,
+            get = |imp: &Self| imp.parent_source.get().cloned(),
+            set = Self::set_parent_source,
+            construct_only,
+            explicit_notify,
+            nullable,
+        )]
         pub(super) parent_source: OnceLock<eds::ESource>,
         pub(super) client: OnceLock<eds::ECalClient>,
 
+        #[property(
+            type = bool,
+            get = |imp: &Self| GcalCalendarExt::visible(&*imp.obj()),
+            set = |imp: &Self, visible: bool| GcalCalendarExt::set_visible(&*imp.obj(), visible),
+            explicit_notify,
+        )]
         pub(super) visible: AtomicBool,
 
         handlers: Mutex<Handlers>,
@@ -196,6 +233,18 @@ mod imp {
 
             *self.color.lock().unwrap() = color;
         }
+
+        fn set_name(&self, name: Option<String>) {
+            if let Some(name) = name {
+                GcalCalendarExt::set_name(&*self.obj(), &name);
+            }
+        }
+
+        fn set_parent_source(&self, source: Option<eds::ESource>) {
+            if let Some(source) = source {
+                assert!(self.parent_source.set(source).is_ok());
+            }
+        }
     }
 
     #[glib::object_subclass]
@@ -206,104 +255,8 @@ mod imp {
         type Interfaces = (gio::Initable, gio::AsyncInitable);
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalCalendar {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<eds::ECalClient>("client")
-                        .nick("Calendar client")
-                        .blurb("Calendar client")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecBoxed::builder::<gdk::RGBA>("color")
-                        .nick("Color")
-                        .blurb("Color of the calendar")
-                        .explicit_notify()
-                        .build(),
-                    // READWRITE in C, but setting it is g_assert_not_reached()
-                    glib::ParamSpecString::builder("id")
-                        .nick("Identifier")
-                        .blurb("Unique identifier of the calendar")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecString::builder("name")
-                        .nick("Name")
-                        .blurb("Name of the calendar")
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<eds::ESource>("parent-source")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecBoolean::builder("read-only")
-                        .nick("Read-only")
-                        .blurb("Whether the calendar is read-only or not")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<eds::ESource>("source")
-                        .nick("Source")
-                        .blurb("Source")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecBoolean::builder("visible")
-                        .nick("Visible")
-                        .blurb("Whether the calendar is visible")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "client" => self.client.get().to_value(),
-                "color" => obj.color().to_value(),
-                "id" => obj.id().to_value(),
-                "name" => obj.name().to_value(),
-                "parent-source" => self.parent_source.get().to_value(),
-                "read-only" => obj.is_read_only().to_value(),
-                "source" => self.source.get().to_value(),
-                "visible" => obj.visible().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "color" => {
-                    if let Some(color) = value.get::<Option<gdk::RGBA>>().unwrap() {
-                        obj.set_color(&color);
-                    }
-                }
-                "name" => {
-                    if let Some(name) = value.get::<Option<String>>().unwrap() {
-                        obj.set_name(&name);
-                    }
-                }
-                "parent-source" => {
-                    if let Some(source) = value.get::<Option<eds::ESource>>().unwrap() {
-                        assert!(self.parent_source.set(source).is_ok());
-                    }
-                }
-                "source" => {
-                    if let Some(source) = value.get::<Option<eds::ESource>>().unwrap() {
-                        assert!(self.source.set(source).is_ok());
-                    }
-                }
-                "visible" => obj.set_visible(value.get().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -565,7 +518,7 @@ pub(crate) mod tests {
         let calendar = stub_calendar("kiwi-test-calendar");
 
         assert_eq!(calendar.id(), "kiwi-test-calendar");
-        assert_eq!(calendar.property::<String>("id"), "kiwi-test-calendar");
+        assert_eq!(calendar.id(), "kiwi-test-calendar");
         assert_eq!(calendar.color(), gdk::RGBA::WHITE);
         assert_eq!(calendar.property::<gdk::RGBA>("color"), gdk::RGBA::WHITE);
         assert_eq!(calendar.source().get_uid().as_deref(), Some("kiwi-test-calendar"));

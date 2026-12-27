@@ -135,7 +135,8 @@ fn recur_change_limit_type(
 }
 
 /// Builds new GcalScheduleValues from two ISO 8601 date-times; be sure to include your
-/// timezone if you need it. This function is just to be used from tests.
+/// timezone if you need it.
+#[cfg(test)]
 fn values_with_date_times(start: &str, end: &str, all_day: bool) -> GcalScheduleValues {
     let start_date = glib::DateTime::from_iso8601(start, None).expect("valid ISO 8601 start");
     let end_date = glib::DateTime::from_iso8601(end, None).expect("valid ISO 8601 end");
@@ -379,7 +380,8 @@ impl GcalEventSchedule {
         copy
     }
 
-    /// This is just for writing tests: ISO 8601 `start`/`end`, 24h time format.
+    /// ISO 8601 `start`/`end`, 24h time format.
+    #[cfg(test)]
     pub fn with_date_times(start: &str, end: &str, all_day: bool) -> GcalEventSchedule {
         let values = values_with_date_times(start, end, all_day);
 

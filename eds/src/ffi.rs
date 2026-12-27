@@ -661,7 +661,6 @@ unsafe extern "C" {
     pub fn i_cal_component_as_ical_string(component: *mut ICalComponent) -> *mut c_char;
     pub fn i_cal_component_clone(component: *mut ICalComponent) -> *mut ICalComponent;
     pub fn i_cal_component_foreach_tzid(comp: *mut ICalComponent, callback: ICalComponentForeachTZIDFunc, user_data: glib::ffi::gpointer);
-    pub fn i_cal_component_free(component: *mut ICalComponent);
     pub fn i_cal_component_get_description(comp: *mut ICalComponent) -> *const c_char;
     pub fn i_cal_component_get_dtend(comp: *mut ICalComponent) -> *mut ICalTime;
     pub fn i_cal_component_get_dtstart(comp: *mut ICalComponent) -> *mut ICalTime;
@@ -708,7 +707,6 @@ unsafe extern "C" {
     pub fn i_cal_time_get_year(timetype: *const ICalTime) -> c_int;
     pub fn i_cal_time_is_date(tt: *const ICalTime) -> glib::ffi::gboolean;
     pub fn i_cal_time_new_null_time() -> *mut ICalTime;
-    pub fn i_cal_time_new_today() -> *mut ICalTime;
     pub fn i_cal_time_normalize(t: *const ICalTime) -> *mut ICalTime;
     pub fn i_cal_time_set_date(timetype: *mut ICalTime, year: c_int, month: c_int, day: c_int);
     pub fn i_cal_time_set_is_date(timetype: *mut ICalTime, is_date: glib::ffi::gboolean);

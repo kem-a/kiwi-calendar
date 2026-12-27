@@ -31,9 +31,9 @@ use glib::subclass::prelude::*;
 use glib::translate::*;
 use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use crate::config::{APPLICATION_ID, PACKAGE_URL};
-use crate::core::timer::GcalTimer;
 use crate::weather::weather_info::GcalWeatherInfo;
 
 const G_LOG_DOMAIN: &str = "GcalWeatherService";
@@ -49,11 +49,6 @@ const DAY_SECONDS: i64 = 24 * 60 * 60;
 struct GcalWeatherIconInfo {
     name: &'static str,
     night_support: bool,
-}
-
-/// `g_return_if_fail()` failure message.
-fn return_if_fail_warning(function: &str, expression: &str) {
-    glib::g_critical!(G_LOG_DOMAIN, "{}: assertion '{}' failed", function, expression);
 }
 
 /// `g_cancellable_reset()`, not bound by gio-rs.
@@ -87,8 +82,11 @@ mod imp {
         // timer:
         pub(super) check_interval_new: Cell<u32>,
         pub(super) check_interval_renew: Cell<u32>,
-        pub(super) duration_timer: GcalTimer,
-        pub(super) midnight_timer: GcalTimer,
+        /// Seconds between two checks, one of the intervals above.
+        pub(super) check_interval: Cell<u32>,
+        /// The next check and the next midnight; `None` while the timers are stopped.
+        pub(super) check_timeout: RefCell<Option<glib::SourceId>>,
+        pub(super) midnight_timeout: RefCell<Option<glib::SourceId>>,
 
         // network monitoring
         pub(super) network_changed_sid: RefCell<Option<glib::SignalHandlerId>>,
@@ -101,7 +99,7 @@ mod imp {
 
         // weather:
         pub(super) weather_infos: RefCell<Option<Vec<GcalWeatherInfo>>>,
-        pub(super) weather_infos_upated: Cell<i64>,
+        pub(super) weather_infos_upated: Cell<Option<i64>>,
         pub(super) valid_timespan: Cell<i64>,
         pub(super) gweather_info: RefCell<Option<gweather::Info>>,
         pub(super) gweather_info_updated_sid: RefCell<Option<glib::SignalHandlerId>>,
@@ -118,15 +116,16 @@ mod imp {
                 use_counter: Cell::new(0),
                 check_interval_new: Cell::new(GCAL_WEATHER_CHECK_INTERVAL_NEW_DEFAULT),
                 check_interval_renew: Cell::new(GCAL_WEATHER_CHECK_INTERVAL_RENEW_DEFAULT),
-                duration_timer: GcalTimer::new(GCAL_WEATHER_CHECK_INTERVAL_NEW_DEFAULT as i64),
-                midnight_timer: GcalTimer::new(24 * 60 * 60),
+                check_interval: Cell::new(GCAL_WEATHER_CHECK_INTERVAL_NEW_DEFAULT),
+                check_timeout: RefCell::new(None),
+                midnight_timeout: RefCell::new(None),
                 network_changed_sid: RefCell::new(None),
                 location: RefCell::new(None),
                 location_service: RefCell::new(None),
                 location_cancellable: gio::Cancellable::new(),
                 location_service_running: Cell::new(false),
                 weather_infos: RefCell::new(None),
-                weather_infos_upated: Cell::new(-1),
+                weather_infos_upated: Cell::new(None),
                 valid_timespan: Cell::new(GCAL_WEATHER_VALID_TIMESPAN_DEFAULT),
                 gweather_info: RefCell::new(None),
                 gweather_info_updated_sid: RefCell::new(None),
@@ -146,40 +145,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalWeatherService {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The time zone to use (a pointer property in C).
-                    glib::ParamSpecBoxed::builder::<glib::TimeZone>("time-zone")
-                        .nick("time-zone")
-                        .blurb("time-zone")
-                        .build(),
-                    // The location to use, automatic if NULL.
-                    glib::ParamSpecObject::builder::<gweather::Location>("location")
-                        .nick("location")
-                        .blurb("location")
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "time-zone" => self.obj().time_zone().to_value(),
-                "location" => self.obj().location().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "time-zone" => self.obj().set_time_zone(value.get::<Option<glib::TimeZone>>().unwrap().as_ref()),
-                "location" => self.obj().set_location(value.get::<Option<gweather::Location>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             // Triggered on weather changes. Call weather_infos() to retrieve predictions.
@@ -192,20 +157,6 @@ mod imp {
             let obj = self.obj();
 
             let weak = obj.downgrade();
-            self.duration_timer.set_callback(move |_| {
-                if let Some(obj) = weak.upgrade() {
-                    on_duration_timer_timeout(&obj);
-                }
-            });
-
-            let weak = obj.downgrade();
-            self.midnight_timer.set_callback(move |_| {
-                if let Some(obj) = weak.upgrade() {
-                    on_midnight_timer_timeout(&obj);
-                }
-            });
-
-            let weak = obj.downgrade();
             let sid = gio::NetworkMonitor::default().connect_network_changed(move |monitor, available| {
                 if let Some(obj) = weak.upgrade() {
                     on_network_changed_cb(&obj, monitor, available);
@@ -215,6 +166,8 @@ mod imp {
         }
 
         fn dispose(&self) {
+            stop_timer(&self.obj());
+
             self.location_cancellable.cancel();
 
             self.weather_infos.replace(None);
@@ -266,12 +219,10 @@ fn get_normalized_icon_name(wi: &gweather::Info, is_night_icon: bool) -> Option<
 fn has_valid_weather_infos(service: &GcalWeatherService) -> bool {
     let imp = service.imp();
 
-    if imp.gweather_info.borrow().is_none() || imp.weather_infos_upated.get() < 0 {
-        return false;
-    }
-
-    let now = glib::monotonic_time();
-    (now - imp.weather_infos_upated.get()) / 1_000_000 <= imp.valid_timespan.get()
+    imp.gweather_info.borrow().is_some()
+        && imp.weather_infos_upated.get().is_some_and(|updated| {
+            (glib::monotonic_time() - updated) / 1_000_000 <= imp.valid_timespan.get()
+        })
 }
 
 fn update_timeout_interval(service: &GcalWeatherService) {
@@ -283,7 +234,7 @@ fn update_timeout_interval(service: &GcalWeatherService) {
         imp.check_interval_new.get()
     };
 
-    imp.duration_timer.set_default_duration(interval as i64);
+    imp.check_interval.set(interval);
 }
 
 /// The service's time zone, or the local one.
@@ -291,38 +242,62 @@ fn time_zone_or_local(service: &GcalWeatherService) -> glib::TimeZone {
     service.imp().timezone.borrow().clone().unwrap_or_else(glib::TimeZone::local)
 }
 
+/// Runs `callback` once in `seconds`, instead of what `timeout` was waiting for.
+fn schedule(
+    service: &GcalWeatherService,
+    timeout: fn(&imp::GcalWeatherService) -> &RefCell<Option<glib::SourceId>>,
+    seconds: u64,
+    callback: fn(&GcalWeatherService),
+) {
+    let weak = service.downgrade();
+    let source = glib::timeout_add_local_once(Duration::from_secs(seconds), move || {
+        if let Some(service) = weak.upgrade() {
+            // This source is finished, do not remove it again
+            timeout(service.imp()).take();
+            callback(&service);
+        }
+    });
+
+    if let Some(old) = timeout(service.imp()).replace(Some(source)) {
+        old.remove();
+    }
+}
+
+fn schedule_check(service: &GcalWeatherService) {
+    let interval = service.imp().check_interval.get();
+    schedule(service, |imp| &imp.check_timeout, interval.into(), on_check_timeout);
+}
+
 fn schedule_midnight(service: &GcalWeatherService) {
     let zone = time_zone_or_local(service);
-
     let now = glib::DateTime::now(&zone).expect("current time");
     let tom = now.add_days(1).expect("tomorrow");
     let mid = glib::DateTime::new(&zone, tom.year(), tom.month(), tom.day_of_month(), 0, 0, 0.0).expect("midnight");
 
-    let real_mid = mid.to_unix();
-    let real_now = now.to_unix();
-
-    service.imp().midnight_timer.set_default_duration(real_mid - real_now);
+    let seconds = (mid.to_unix() - now.to_unix()).max(1) as u64;
+    schedule(service, |imp| &imp.midnight_timeout, seconds, on_midnight_timeout);
 }
 
 fn start_timer(service: &GcalWeatherService) {
-    let monitor = gio::NetworkMonitor::default();
-
-    if monitor.is_network_available() {
+    if gio::NetworkMonitor::default().is_network_available() {
         update_timeout_interval(service);
-        service.imp().duration_timer.start();
-
+        schedule_check(service);
         schedule_midnight(service);
-        service.imp().midnight_timer.start();
     }
 }
 
 fn stop_timer(service: &GcalWeatherService) {
-    service.imp().duration_timer.stop();
-    service.imp().midnight_timer.stop();
+    let imp = service.imp();
+
+    for timeout in [&imp.check_timeout, &imp.midnight_timeout] {
+        if let Some(source) = timeout.take() {
+            source.remove();
+        }
+    }
 }
 
-/// Returns the sort key (-1 when unknown) and whether the icon has a night variant.
-fn get_icon_name_sortkey(icon_name: &str) -> (i32, bool) {
+/// Returns the sort key (`None` when unknown) and whether the icon has a night variant.
+fn get_icon_name_sortkey(icon_name: &str) -> (Option<usize>, bool) {
     const ICONS: [GcalWeatherIconInfo; 9] = [
         GcalWeatherIconInfo { name: "weather-clear", night_support: true },
         GcalWeatherIconInfo { name: "weather-few-clouds", night_support: true },
@@ -338,12 +313,12 @@ fn get_icon_name_sortkey(icon_name: &str) -> (i32, bool) {
     let normalized_name = &icon_name[..get_normalized_icon_name_len(icon_name)];
 
     if let Some(i) = ICONS.iter().position(|icon| icon.name == normalized_name) {
-        return (i as i32, ICONS[i].night_support);
+        return (Some(i), ICONS[i].night_support);
     }
 
     glib::g_warning!(G_LOG_DOMAIN, "Unknown weather icon '{}'", icon_name);
 
-    (-1, false)
+    (None, false)
 }
 
 /// The start of today as a date and unix time, and the exact unix time now.
@@ -375,7 +350,7 @@ fn compute_weather_info_data(samples: &[gweather::Info], is_today: bool) -> Opti
     let mut phenomenon_supports_night_icon = false;
     let mut has_daytime = false;
     let mut temp_val = f64::NAN;
-    let mut phenomenon_val = -1;
+    let mut phenomenon_val = None;
 
     // Note: I checked three different gweather consumers
     //   and they all pick different values. So here is my
@@ -387,7 +362,7 @@ fn compute_weather_info_data(samples: &[gweather::Info], is_today: bool) -> Opti
     //   during daytime.
 
     for gwi in samples {
-        let mut phenomenon = -1;
+        let mut phenomenon = None;
         let mut supports_night_icon = false;
 
         if let Some(icon_name) = gweather_icon_name(gwi) {
@@ -396,7 +371,8 @@ fn compute_weather_info_data(samples: &[gweather::Info], is_today: bool) -> Opti
 
         let temp = get_gweather_temperature(gwi);
 
-        if phenomenon >= 0 && (phenomenon_gwi.is_none() || phenomenon > phenomenon_val) {
+        // None, an unknown icon, is the lowest
+        if phenomenon > phenomenon_val {
             phenomenon_supports_night_icon = supports_night_icon;
             phenomenon_val = phenomenon;
             phenomenon_gwi = Some(gwi);
@@ -480,7 +456,7 @@ fn preprocess_gweather_reports(service: &GcalWeatherService, samples: &[gweather
     // Produce GcalWeatherInfo for each bucket:
     for (i, day) in days.iter().enumerate() {
         if let Some((icon_name, temperature)) = compute_weather_info_data(day, i == 0) {
-            result.push(GcalWeatherInfo::new(&cur_gdate, &icon_name, &temperature));
+            result.push(GcalWeatherInfo { date: cur_gdate.clone(), icon_name, temperature: temperature.into() });
         }
 
         let _ = cur_gdate.add_days(1);
@@ -510,17 +486,17 @@ fn update_weather(service: &GcalWeatherService, info: Option<&gweather::Info>, r
         }
     }
 
-    if gwforecast.is_empty() && imp.weather_infos_upated.get() >= 0 {
+    if gwforecast.is_empty() && imp.weather_infos_upated.get().is_some() {
         if !reuse_old_on_error || !has_valid_weather_infos(service) {
             imp.weather_infos.replace(None);
-            imp.weather_infos_upated.set(-1);
+            imp.weather_infos_upated.set(None);
 
             service.emit_by_name::<()>("weather-changed", &[]);
         }
     } else if !gwforecast.is_empty() {
         let weather_infos = preprocess_gweather_reports(service, &gwforecast);
         imp.weather_infos.replace(weather_infos);
-        imp.weather_infos_upated.set(glib::monotonic_time());
+        imp.weather_infos_upated.set(Some(glib::monotonic_time()));
 
         service.emit_by_name::<()>("weather-changed", &[]);
     }
@@ -529,9 +505,7 @@ fn update_weather(service: &GcalWeatherService, info: Option<&gweather::Info>, r
 fn update_location(service: &GcalWeatherService, location: Option<&gweather::Location>) {
     let imp = service.imp();
 
-    if imp.duration_timer.is_running() {
-        stop_timer(service);
-    }
+    stop_timer(service);
 
     if let Some(info) = imp.gweather_info.take()
         && let Some(sid) = imp.gweather_info_updated_sid.take()
@@ -607,7 +581,7 @@ fn start_or_stop_weather_service(service: &GcalWeatherService) {
  */
 
 fn on_network_changed_cb(service: &GcalWeatherService, _monitor: &gio::NetworkMonitor, available: bool) {
-    let is_running = service.imp().duration_timer.is_running();
+    let is_running = service.imp().check_timeout.borrow().is_some();
 
     if available && !is_running {
         let gweather_info = service.imp().gweather_info.borrow().clone();
@@ -693,23 +667,22 @@ fn on_gweather_update_cb(service: &GcalWeatherService, info: &gweather::Info) {
     update_weather(service, Some(info), true);
 }
 
-fn on_duration_timer_timeout(service: &GcalWeatherService) {
+fn on_check_timeout(service: &GcalWeatherService) {
     let gweather_info = service.imp().gweather_info.borrow().clone();
     if let Some(info) = gweather_info {
         info.update();
     }
+
+    schedule_check(service);
 }
 
-fn on_midnight_timer_timeout(service: &GcalWeatherService) {
+fn on_midnight_timeout(service: &GcalWeatherService) {
     let gweather_info = service.imp().gweather_info.borrow().clone();
     if let Some(info) = gweather_info {
         info.update();
     }
 
-    if service.imp().duration_timer.is_running() {
-        service.imp().duration_timer.reset();
-    }
-
+    schedule_check(service);
     schedule_midnight(service);
 }
 
@@ -734,8 +707,6 @@ impl GcalWeatherService {
         self.imp().location.replace(value.cloned());
 
         self.start();
-
-        self.notify("location");
     }
 
     /// Getter for #GcalWeatherService:time-zone.
@@ -760,16 +731,16 @@ impl GcalWeatherService {
         }
 
         // make sure midnight is timed correctly:
-        schedule_midnight(self);
-
-        self.notify("time-zone");
+        if imp.midnight_timeout.borrow().is_some() {
+            schedule_midnight(self);
+        }
     }
 
     /// Retrieves the available weather information for `date`.
     pub fn weather_info_for_date(&self, date: &glib::Date) -> Option<GcalWeatherInfo> {
         let weather_infos = self.imp().weather_infos.borrow();
 
-        weather_infos.as_ref()?.iter().find(|info| info.date() == *date).cloned()
+        weather_infos.as_ref()?.iter().find(|info| info.date == *date).cloned()
     }
 
     /// Known weather reports.
@@ -798,8 +769,8 @@ impl GcalWeatherService {
             info.update();
             update_timeout_interval(self);
 
-            if imp.duration_timer.is_running() {
-                imp.duration_timer.reset();
+            if imp.check_timeout.borrow().is_some() {
+                schedule_check(self);
             }
         }
     }
@@ -917,7 +888,7 @@ impl GcalWeatherService {
         let imp = self.imp();
 
         if imp.use_counter.get() == 0 {
-            return_if_fail_warning("gcal_weather_service_release", "self->use_counter > 0");
+            glib::g_critical!(G_LOG_DOMAIN, "GcalWeatherService released more often than held");
             return;
         }
 
@@ -944,6 +915,48 @@ impl Default for GcalWeatherService {
 mod tests {
     use super::*;
 
+    fn fog(date: &glib::Date) -> Vec<GcalWeatherInfo> {
+        vec![GcalWeatherInfo {
+            date: date.clone(),
+            icon_name: "weather-fog-symbolic".into(),
+            temperature: "3 °C".into(),
+        }]
+    }
+
+    #[test]
+    fn weather_service_timers() {
+        crate::testing::init();
+
+        let service = GcalWeatherService::new();
+        let imp = service.imp();
+        assert!(imp.check_timeout.borrow().is_none());
+
+        // A stopped timer is not started by a new time zone.
+        service.set_time_zone(Some(&glib::TimeZone::utc()));
+        assert!(imp.midnight_timeout.borrow().is_none());
+
+        // Each check schedules the next one, and stop_timer() ends that.
+        imp.check_interval.set(0);
+        schedule_check(&service);
+        schedule_midnight(&service);
+        let context = glib::MainContext::default();
+        for _ in 0..3 {
+            assert!(imp.check_timeout.borrow().is_some());
+            context.iteration(true);
+        }
+        assert!(imp.midnight_timeout.borrow().is_some());
+
+        stop_timer(&service);
+        assert!(imp.check_timeout.borrow().is_none() && imp.midnight_timeout.borrow().is_none());
+
+        // A running timer goes away with the service.
+        schedule_check(&service);
+        let weak = service.downgrade();
+        drop(service);
+        assert!(weak.upgrade().is_none());
+        while context.iteration(false) {}
+    }
+
     #[test]
     fn weather_service_new() {
         crate::testing::init();
@@ -967,12 +980,11 @@ mod tests {
         service.set_location(None);
 
         // Property round-trip; with no weather info this only reschedules midnight.
-        service.set_property("time-zone", glib::TimeZone::utc());
+        service.set_time_zone(Some(&glib::TimeZone::utc()));
         assert_eq!(service.time_zone().unwrap().identifier(), "UTC");
-        assert_eq!(service.property::<Option<glib::TimeZone>>("time-zone").unwrap().identifier(), "UTC");
         service.set_time_zone(None);
-        assert!(service.property::<Option<glib::TimeZone>>("time-zone").is_none());
-        assert!(service.property::<Option<gweather::Location>>("location").is_none());
+        assert!(service.time_zone().is_none());
+        assert!(service.location().is_none());
     }
 
     #[test]
@@ -981,10 +993,10 @@ mod tests {
 
         let service = GcalWeatherService::new();
         let date = glib::Date::from_dmy(19, glib::DateMonth::December, 2026).unwrap();
-        service.imp().weather_infos.replace(Some(vec![GcalWeatherInfo::new(&date, "weather-fog-symbolic", "3 °C")]));
-        service.imp().weather_infos_upated.set(glib::monotonic_time());
+        service.imp().weather_infos.replace(Some(fog(&date)));
+        service.imp().weather_infos_upated.set(Some(glib::monotonic_time()));
 
-        assert_eq!(service.weather_info_for_date(&date).unwrap().icon_name(), "weather-fog-symbolic");
+        assert_eq!(service.weather_info_for_date(&date).unwrap().icon_name, "weather-fog-symbolic");
 
         let changed = std::rc::Rc::new(Cell::new(0));
         let counter = changed.clone();
@@ -1005,8 +1017,8 @@ mod tests {
         let service = GcalWeatherService::new();
         let date = glib::Date::from_dmy(19, glib::DateMonth::December, 2026).unwrap();
         let set_weather = || {
-            service.imp().weather_infos.replace(Some(vec![GcalWeatherInfo::new(&date, "weather-fog-symbolic", "3 °C")]));
-            service.imp().weather_infos_upated.set(glib::monotonic_time());
+            service.imp().weather_infos.replace(Some(fog(&date)));
+            service.imp().weather_infos_upated.set(Some(glib::monotonic_time()));
         };
 
         let changed = std::rc::Rc::new(Cell::new(0));
@@ -1041,8 +1053,8 @@ mod tests {
         assert_eq!(get_normalized_icon_name_len("weather-fog"), "weather-fog".len());
         assert_eq!(get_normalized_icon_name_len("-night"), 0);
 
-        assert_eq!(get_icon_name_sortkey("weather-clear-night-symbolic"), (0, true));
-        assert_eq!(get_icon_name_sortkey("weather-showers-symbolic"), (5, false));
-        assert_eq!(get_icon_name_sortkey("weather-severe-alert"), (8, false));
+        assert_eq!(get_icon_name_sortkey("weather-clear-night-symbolic"), (Some(0), true));
+        assert_eq!(get_icon_name_sortkey("weather-showers-symbolic"), (Some(5), false));
+        assert_eq!(get_icon_name_sortkey("weather-severe-alert"), (Some(8), false));
     }
 }

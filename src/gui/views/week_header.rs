@@ -21,7 +21,6 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use glib::subclass::Signal;
-use glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene, pango};
@@ -41,7 +40,7 @@ use crate::utils::date_time_utils::{
 };
 use crate::utils::gui_utils::{gcal_create_drop_target_widget, gcal_create_selection_widget};
 use crate::utils::utils::{
-    gcal_aligned, gcal_default_application, gcal_util_ask_recurrence_modification_type,
+    gcal_aligned, gcal_default_application, gcal_utf8_strup, gcal_util_ask_recurrence_modification_type,
     gcal_util_filter_children_by_uid_and_modtype, GCAL_N_WEEKDAYS,
 };
 
@@ -75,12 +74,6 @@ fn column_at(x: f64, width: i32, ltr: bool) -> i32 {
     (if ltr { column } else { GCAL_N_WEEKDAYS - 1 - column }).clamp(0, GCAL_N_WEEKDAYS - 1)
 }
 
-/// `g_utf8_strup()`, which has no safe binding (`to_uppercase()` ignores the locale).
-fn utf8_strup(s: &str) -> glib::GString {
-    // SAFETY: `s` is valid UTF-8; the result is a newly allocated string.
-    unsafe { from_glib_full(glib::ffi::g_utf8_strup(s.to_glib_none().0, -1)) }
-}
-
 /// `g_date_time_new_utc()` at 00:00 of the day of `dt`.
 fn utc_midnight(dt: &glib::DateTime) -> glib::DateTime {
     glib::DateTime::from_utc(dt.year(), dt.month(), dt.day_of_month(), 0, 0, 0.0).expect("a valid date")
@@ -93,8 +86,9 @@ fn add_days(dt: &glib::DateTime, days: i32) -> glib::DateTime {
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/views/gcal-week-header.ui")]
+    #[properties(wrapper_type = super::GcalWeekHeader)]
     pub struct GcalWeekHeader {
         #[template_child]
         pub(super) grid: TemplateChild<gtk::Grid>,
@@ -121,16 +115,18 @@ mod imp {
 
         // Used for checking if the header is in collapsed state or expand state
         // false is collapse state true is expand state
+        #[property(get)]
         pub(super) can_expand: Cell<bool>,
+        #[property(get, set = Self::set_expanded, explicit_notify)]
         pub(super) expanded: Cell<bool>,
 
         pub(super) active_date: RefCell<Option<glib::DateTime>>,
 
-        pub(super) selection_start: Cell<i32>,
-        pub(super) selection_end: Cell<i32>,
+        /// The columns where the selection was started and where it is now.
+        pub(super) selection: Cell<Option<(i32, i32)>>,
         pub(super) selection_widget: RefCell<Option<gtk::Widget>>,
 
-        pub(super) dnd_cell: Cell<i32>,
+        pub(super) dnd_cell: Cell<Option<i32>>,
         pub(super) dnd_widget: RefCell<Option<gtk::Widget>>,
 
         // "activate" handlers of the event widgets, disconnected when they go back to the pool
@@ -178,8 +174,7 @@ mod imp {
             let width = imp.scrolledwindow.width();
             let column = column_at(x, width, ltr);
 
-            imp.selection_start.set(column);
-            imp.selection_end.set(column);
+            imp.selection.set(Some((column, column)));
 
             imp.selection_widget().set_visible(true);
 
@@ -194,12 +189,15 @@ mod imp {
             header: &super::GcalWeekHeader,
         ) {
             let imp = header.imp();
+            let Some((start, _)) = imp.selection.get() else {
+                return;
+            };
 
             let ltr = header.direction() != gtk::TextDirection::Rtl;
             let width = imp.scrolledwindow.width();
             let column = column_at(x, width, ltr);
 
-            imp.selection_end.set(column);
+            imp.selection.set(Some((start, column)));
 
             header.queue_allocate();
         }
@@ -213,13 +211,16 @@ mod imp {
             header: &super::GcalWeekHeader,
         ) {
             let imp = header.imp();
+            let Some((start, _)) = imp.selection.get() else {
+                return;
+            };
 
             let ltr = header.direction() != gtk::TextDirection::Rtl;
             let width = imp.scrolledwindow.width();
             let column_width = cell_width(width);
             let column = column_at(x, width, ltr);
 
-            imp.selection_end.set(column);
+            imp.selection.set(Some((start, column)));
             header.queue_allocate();
 
             // Fake the week view's event so we can control the X and Y values
@@ -228,12 +229,7 @@ mod imp {
                 .and_downcast::<GcalWeekView>()
                 .expect("GcalWeekHeader is inside a GcalWeekView");
 
-            let mut start = imp.selection_start.get();
-            let mut end = imp.selection_end.get();
-
-            if start > end {
-                std::mem::swap(&mut start, &mut end);
-            }
+            let (start, end) = (start.min(column), start.max(column));
 
             let week_start = gcal_date_time_get_start_of_week(&imp.active_date());
             let selection_start = add_days(&week_start, start);
@@ -254,16 +250,6 @@ mod imp {
             weekview.create_event(&range, out.x() as f64, out.y() as f64);
 
             imp.motion_controller.set_propagation_phase(gtk::PropagationPhase::None);
-        }
-
-        // Bound in C but not used by the template
-        #[template_callback]
-        fn on_expand_action_activated(&self) {
-            if self.expanded.get() {
-                self.header_collapse();
-            } else {
-                self.header_expand();
-            }
         }
     }
 
@@ -316,7 +302,7 @@ mod imp {
             self.pool().reclaim(widget);
         }
 
-        fn get_today_column(&self) -> i32 {
+        fn get_today_column(&self) -> Option<i32> {
             let today = glib::DateTime::now_local().expect("current local time");
             let week_start = gcal_date_time_get_start_of_week(&self.active_date());
 
@@ -329,13 +315,8 @@ mod imp {
 
             day_events.push(event.clone());
             day_events.sort_by(|event1, event2| {
-                // Multiday events should come before single day events
-                if event1.is_multiday() != event2.is_multiday() {
-                    return (event2.is_multiday() as i32 - event1.is_multiday() as i32).cmp(&0);
-                }
-
-                // Compare with respect to start day
-                event1.compare(event2).cmp(&0)
+                // Multiday events should come before single day events, then by start day
+                event2.is_multiday().cmp(&event1.is_multiday()).then_with(|| event1.compare(event2))
             });
 
             day_events.iter().position(|e| e == event).expect("the event was just added") as i32
@@ -832,7 +813,7 @@ mod imp {
                     n_day -= days_in_month;
                 }
 
-                if i as i32 == today_column {
+                if Some(i as i32) == today_column {
                     header.weekday_name_label.add_css_class("accent");
                     header.day_number_label.add_css_class("accent");
                     header.weekday_name_label.remove_css_class("dimmed");
@@ -848,7 +829,7 @@ mod imp {
                 header.day_number_label.set_label(&weekday_date);
 
                 let weekday = day.format("%a").expect("a valid format");
-                let weekday_abv = utf8_strup(&weekday);
+                let weekday_abv = gcal_utf8_strup(&weekday);
                 header.weekday_name_label.set_label(&weekday_abv);
             }
         }
@@ -992,23 +973,23 @@ mod imp {
         }
 
         fn on_drop_target_enter_cb(&self, x: f64, y: f64) -> gdk::DragAction {
-            self.dnd_cell.set(self.get_dnd_cell(x as i32, y as i32));
-            self.dnd_widget().set_visible(self.dnd_cell.get() != -1);
+            self.dnd_cell.set(Some(self.get_dnd_cell(x as i32, y as i32)));
+            self.dnd_widget().set_visible(true);
 
-            if self.dnd_cell.get() != -1 { gdk::DragAction::COPY } else { gdk::DragAction::empty() }
+            gdk::DragAction::COPY
         }
 
         fn on_drop_target_leave_cb(&self) {
-            self.dnd_cell.set(-1);
+            self.dnd_cell.set(None);
             self.dnd_widget().set_visible(false);
         }
 
         fn on_drop_target_motion_cb(&self, x: f64, y: f64) -> gdk::DragAction {
-            self.dnd_cell.set(self.get_dnd_cell(x as i32, y as i32));
-            self.dnd_widget().set_visible(self.dnd_cell.get() != -1);
+            self.dnd_cell.set(Some(self.get_dnd_cell(x as i32, y as i32)));
+            self.dnd_widget().set_visible(true);
             self.obj().queue_allocate();
 
-            if self.dnd_cell.get() != -1 { gdk::DragAction::COPY } else { gdk::DragAction::empty() }
+            gdk::DragAction::COPY
         }
 
         fn dnd_widget(&self) -> gtk::Widget {
@@ -1038,19 +1019,24 @@ mod imp {
         fn add_context_handler(&self, object: &impl IsA<glib::Object>, handler: glib::SignalHandlerId) {
             self.context_handlers.borrow_mut().push((object.upcast_ref::<glib::Object>().downgrade(), handler));
         }
+
+        fn set_expanded(&self, expanded: bool) {
+            if self.expanded.get() == expanded {
+                return;
+            }
+
+            if expanded {
+                self.header_expand();
+            } else {
+                self.header_collapse();
+            }
+
+            self.obj().notify_expanded();
+        }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalWeekHeader {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecBoolean::builder("can-expand").read_only().build(),
-                    glib::ParamSpecBoolean::builder("expanded").build(),
-                ]
-            })
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
@@ -1059,21 +1045,6 @@ mod imp {
                     .param_types([GcalEventWidget::static_type()])
                     .build()]
             })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "can-expand" => self.can_expand.get().to_value(),
-                "expanded" => self.expanded.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "expanded" => self.obj().set_expanded(value.get().unwrap()),
-                _ => unreachable!(),
-            }
         }
 
         fn constructed(&self) {
@@ -1104,12 +1075,9 @@ mod imp {
 
             self.expanded.set(false);
 
-            self.selection_start.set(-1);
-            self.selection_end.set(-1);
             let selection_widget = gcal_create_selection_widget();
             selection_widget.set_visible(false);
 
-            self.dnd_cell.set(-1);
             let dnd_widget = gcal_create_drop_target_widget();
             dnd_widget.set_visible(false);
 
@@ -1215,16 +1183,10 @@ mod imp {
             let cell_width = cell_width(width);
 
             let selection_widget = self.selection_widget();
-            if selection_widget.should_layout() {
-                assert!(self.selection_start.get() != -1);
-                assert!(self.selection_end.get() != -1);
-
-                let mut start = self.selection_start.get();
-                let mut end = self.selection_end.get();
-
-                if start > end {
-                    std::mem::swap(&mut start, &mut end);
-                }
+            if selection_widget.should_layout()
+                && let Some((column1, column2)) = self.selection.get()
+            {
+                let (start, end) = (column1.min(column2), column1.max(column2));
 
                 let selection_width = ((end - start + 1) as f64 * cell_width) as i32;
                 let selection_x = if ltr {
@@ -1245,10 +1207,12 @@ mod imp {
             }
 
             let dnd_widget = self.dnd_widget();
-            if dnd_widget.should_layout() {
+            if dnd_widget.should_layout()
+                && let Some(dnd_cell) = self.dnd_cell.get()
+            {
                 dnd_widget.size_allocate(
                     &gtk::Allocation::new(
-                        (self.dnd_cell.get() as f64 * cell_width) as i32,
+                        (dnd_cell as f64 * cell_width) as i32,
                         -6,
                         cell_width as i32,
                         height + 6,
@@ -1297,8 +1261,7 @@ impl GcalWeekHeader {
     pub fn clear_marks(&self) {
         let imp = self.imp();
 
-        imp.selection_start.set(-1);
-        imp.selection_end.set(-1);
+        imp.selection.set(None);
         imp.selection_widget().set_visible(false);
     }
 
@@ -1318,30 +1281,6 @@ impl GcalWeekHeader {
         self.queue_draw();
 
         imp.update_unchanged_events(&imp.active_date());
-    }
-
-    pub fn can_expand(&self) -> bool {
-        self.imp().can_expand.get()
-    }
-
-    pub fn expanded(&self) -> bool {
-        self.imp().expanded.get()
-    }
-
-    pub fn set_expanded(&self, expanded: bool) {
-        let imp = self.imp();
-
-        if imp.expanded.get() == expanded {
-            return;
-        }
-
-        if expanded {
-            imp.header_expand();
-        } else {
-            imp.header_collapse();
-        }
-
-        self.notify("expanded");
     }
 
     /// Triggers a redraw of the week header after changing the start day of week.
@@ -1395,7 +1334,7 @@ mod tests {
 
     #[test]
     fn strup() {
-        assert_eq!(utf8_strup("pirmd."), "PIRMD.");
-        assert_eq!(utf8_strup("Mon"), "MON");
+        assert_eq!(gcal_utf8_strup("pirmd."), "PIRMD.");
+        assert_eq!(gcal_utf8_strup("Mon"), "MON");
     }
 }

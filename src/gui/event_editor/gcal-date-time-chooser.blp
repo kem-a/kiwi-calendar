@@ -4,7 +4,6 @@ using Adw 1;
 template $GcalDateTimeChooser: Adw.PreferencesGroup {
   $GcalDateChooserRow date_row {
     title: _("Date");
-    notify::date => $on_date_changed_cb(template);
     editable: bind template.editable;
   }
 
@@ -79,7 +78,6 @@ template $GcalDateTimeChooser: Adw.PreferencesGroup {
                 name: "pm";
               }
 
-              notify::active => $on_period_toggle_group_active_changed_cb();
             }
           }
 
@@ -117,12 +115,10 @@ Adjustment hour_adjustment {
   upper: 23;
   step-increment: 1;
   page-increment: 5;
-  value-changed => $on_spin_buttons_value_changed_cb(template);
 }
 
 Adjustment minute_adjustment {
   upper: 59;
   step-increment: 1;
   page-increment: 10;
-  value-changed => $on_spin_buttons_value_changed_cb(template);
 }

@@ -16,9 +16,6 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-// The C interface struct also has `create_event` and `create_event_detailed` signal
-// class-handler slots; no view sets them, so they are plain signals here.
-
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use glib::subclass::Signal;
@@ -85,11 +82,6 @@ pub mod iface {
                     Signal::builder("create-event")
                         .run_last()
                         .param_types([GcalRange::static_type(), f64::static_type(), f64::static_type()])
-                        .build(),
-                    // Emitted when the view wants to create an event and immediately edit it.
-                    Signal::builder("create-event-detailed")
-                        .run_last()
-                        .param_types([GcalRange::static_type()])
                         .build(),
                     // Emitted when an event widget inside the view is activated.
                     Signal::builder("event-activated")
@@ -188,11 +180,6 @@ pub trait GcalViewExt: IsA<GcalView> + 'static {
         self.emit_by_name::<()>("create-event", &[range, &x, &y]);
     }
 
-    /// Emits "create-event-detailed" (gcal-view-private.h).
-    fn create_event_detailed(&self, range: &GcalRange) {
-        self.emit_by_name::<()>("create-event-detailed", &[range]);
-    }
-
     /// Emits "event-activated" (gcal-view-private.h).
     fn event_activated(&self, event_widget: &GcalEventWidget) {
         self.emit_by_name::<()>("event-activated", &[event_widget]);
@@ -206,16 +193,6 @@ pub trait GcalViewExt: IsA<GcalView> + 'static {
             let y = args[3].get::<f64>().unwrap();
             // SAFETY: the signal is emitted on the instance `f` was connected to.
             f(unsafe { obj.unsafe_cast_ref::<Self>() }, &range, x, y);
-            None
-        })
-    }
-
-    fn connect_create_event_detailed<F: Fn(&Self, &GcalRange) + 'static>(&self, f: F) -> glib::SignalHandlerId {
-        self.connect_local("create-event-detailed", false, move |args| {
-            let obj = args[0].get::<GcalView>().unwrap();
-            let range = args[1].get::<GcalRange>().unwrap();
-            // SAFETY: as above.
-            f(unsafe { obj.unsafe_cast_ref::<Self>() }, &range);
             None
         })
     }

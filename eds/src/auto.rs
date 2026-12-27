@@ -378,14 +378,6 @@ impl ECalComponentAlarm {
     }
 }
 impl ECalComponentAlarm {
-    #[doc(alias = "e_cal_component_alarm_copy")]
-    pub fn copy(&self) -> Option<ECalComponentAlarm> {
-        unsafe { from_glib_full(ffi::e_cal_component_alarm_copy(ToGlibPtr::<*const ffi::ECalComponentAlarm>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentAlarm) }
-    }
-    #[doc(alias = "e_cal_component_alarm_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_alarm_free(ToGlibPtr::<*const ffi::ECalComponentAlarm>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_alarm_get_action")]
     pub fn get_action(&self) -> ffi::ECalComponentAlarmAction {
         unsafe { ffi::e_cal_component_alarm_get_action(ToGlibPtr::<*const ffi::ECalComponentAlarm>::to_glib_none(self).0 as _) }
@@ -414,14 +406,6 @@ impl ECalComponentAlarmTrigger {
     }
 }
 impl ECalComponentAlarmTrigger {
-    #[doc(alias = "e_cal_component_alarm_trigger_copy")]
-    pub fn copy(&self) -> Option<ECalComponentAlarmTrigger> {
-        unsafe { from_glib_full(ffi::e_cal_component_alarm_trigger_copy(ToGlibPtr::<*const ffi::ECalComponentAlarmTrigger>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentAlarmTrigger) }
-    }
-    #[doc(alias = "e_cal_component_alarm_trigger_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_alarm_trigger_free(ToGlibPtr::<*const ffi::ECalComponentAlarmTrigger>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_alarm_trigger_get_duration")]
     pub fn get_duration(&self) -> Option<ICalDuration> {
         unsafe { from_glib_none(ffi::e_cal_component_alarm_trigger_get_duration(ToGlibPtr::<*const ffi::ECalComponentAlarmTrigger>::to_glib_none(self).0 as _) as *mut ffi::ICalDuration) }
@@ -438,14 +422,6 @@ impl ECalComponentAttendee {
     }
 }
 impl ECalComponentAttendee {
-    #[doc(alias = "e_cal_component_attendee_copy")]
-    pub fn copy(&self) -> Option<ECalComponentAttendee> {
-        unsafe { from_glib_full(ffi::e_cal_component_attendee_copy(ToGlibPtr::<*const ffi::ECalComponentAttendee>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentAttendee) }
-    }
-    #[doc(alias = "e_cal_component_attendee_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_attendee_free(ToGlibPtr::<*const ffi::ECalComponentAttendee>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_attendee_get_cn")]
     pub fn get_cn(&self) -> Option<glib::GString> {
         unsafe { from_glib_none(ffi::e_cal_component_attendee_get_cn(ToGlibPtr::<*const ffi::ECalComponentAttendee>::to_glib_none(self).0 as _)) }
@@ -504,14 +480,6 @@ impl ECalComponentAttendee {
     }
 }
 impl ECalComponentDateTime {
-    #[doc(alias = "e_cal_component_datetime_copy")]
-    pub fn copy(&self) -> Option<ECalComponentDateTime> {
-        unsafe { from_glib_full(ffi::e_cal_component_datetime_copy(ToGlibPtr::<*const ffi::ECalComponentDateTime>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentDateTime) }
-    }
-    #[doc(alias = "e_cal_component_datetime_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_datetime_free(ToGlibPtr::<*const ffi::ECalComponentDateTime>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_datetime_get_tzid")]
     pub fn get_tzid(&self) -> Option<glib::GString> {
         unsafe { from_glib_none(ffi::e_cal_component_datetime_get_tzid(ToGlibPtr::<*const ffi::ECalComponentDateTime>::to_glib_none(self).0 as _)) }
@@ -522,14 +490,6 @@ impl ECalComponentDateTime {
     }
 }
 impl ECalComponentId {
-    #[doc(alias = "e_cal_component_id_copy")]
-    pub fn copy(&self) -> Option<ECalComponentId> {
-        unsafe { from_glib_full(ffi::e_cal_component_id_copy(ToGlibPtr::<*const ffi::ECalComponentId>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentId) }
-    }
-    #[doc(alias = "e_cal_component_id_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_id_free(ToGlibPtr::<*const ffi::ECalComponentId>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_id_get_rid")]
     pub fn get_rid(&self) -> Option<glib::GString> {
         unsafe { from_glib_none(ffi::e_cal_component_id_get_rid(ToGlibPtr::<*const ffi::ECalComponentId>::to_glib_none(self).0 as _)) }
@@ -540,14 +500,6 @@ impl ECalComponentId {
     }
 }
 impl ECalComponentOrganizer {
-    #[doc(alias = "e_cal_component_organizer_copy")]
-    pub fn copy(&self) -> Option<ECalComponentOrganizer> {
-        unsafe { from_glib_full(ffi::e_cal_component_organizer_copy(ToGlibPtr::<*const ffi::ECalComponentOrganizer>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentOrganizer) }
-    }
-    #[doc(alias = "e_cal_component_organizer_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_organizer_free(ToGlibPtr::<*const ffi::ECalComponentOrganizer>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_organizer_get_cn")]
     pub fn get_cn(&self) -> Option<glib::GString> {
         unsafe { from_glib_none(ffi::e_cal_component_organizer_get_cn(ToGlibPtr::<*const ffi::ECalComponentOrganizer>::to_glib_none(self).0 as _)) }
@@ -565,16 +517,6 @@ impl ECalComponentOrganizer {
         unsafe { from_glib_none(ffi::e_cal_component_organizer_get_value(ToGlibPtr::<*const ffi::ECalComponentOrganizer>::to_glib_none(self).0 as _)) }
     }
 }
-impl ECalComponentRange {
-    #[doc(alias = "e_cal_component_range_copy")]
-    pub fn copy(&self) -> Option<ECalComponentRange> {
-        unsafe { from_glib_full(ffi::e_cal_component_range_copy(ToGlibPtr::<*const ffi::ECalComponentRange>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentRange) }
-    }
-    #[doc(alias = "e_cal_component_range_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_range_free(ToGlibPtr::<*const ffi::ECalComponentRange>::to_glib_none(self).0 as _) }
-    }
-}
 impl ECalComponentText {
     #[doc(alias = "e_cal_component_text_new")]
     pub fn new(value: Option<&str>, altrep: Option<&str>) -> Option<ECalComponentText> {
@@ -582,14 +524,6 @@ impl ECalComponentText {
     }
 }
 impl ECalComponentText {
-    #[doc(alias = "e_cal_component_text_copy")]
-    pub fn copy(&self) -> Option<ECalComponentText> {
-        unsafe { from_glib_full(ffi::e_cal_component_text_copy(ToGlibPtr::<*const ffi::ECalComponentText>::to_glib_none(self).0 as _) as *mut ffi::ECalComponentText) }
-    }
-    #[doc(alias = "e_cal_component_text_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_cal_component_text_free(ToGlibPtr::<*const ffi::ECalComponentText>::to_glib_none(self).0 as _) }
-    }
     #[doc(alias = "e_cal_component_text_get_value")]
     pub fn get_value(&self) -> Option<glib::GString> {
         unsafe { from_glib_none(ffi::e_cal_component_text_get_value(ToGlibPtr::<*const ffi::ECalComponentText>::to_glib_none(self).0 as _)) }
@@ -877,16 +811,6 @@ pub trait ESourceWebdavExt: IsA<ESourceWebdav> + 'static {
     }
 }
 impl<O: IsA<ESourceWebdav>> ESourceWebdavExt for O {}
-impl EWebDAVDiscoveredSource {
-    #[doc(alias = "e_webdav_discovered_source_copy")]
-    pub fn copy(&self) -> Option<EWebDAVDiscoveredSource> {
-        unsafe { from_glib_full(ffi::e_webdav_discovered_source_copy(ToGlibPtr::<*const ffi::EWebDAVDiscoveredSource>::to_glib_none(self).0 as _) as *mut ffi::EWebDAVDiscoveredSource) }
-    }
-    #[doc(alias = "e_webdav_discovered_source_free")]
-    pub fn free(&self) {
-        unsafe { ffi::e_webdav_discovered_source_free(ToGlibPtr::<*const ffi::EWebDAVDiscoveredSource>::to_glib_none(self).0 as _) }
-    }
-}
 impl ECredentialsPrompter {
     #[doc(alias = "e_credentials_prompter_new")]
     pub fn new(registry: &impl IsA<ESourceRegistry>) -> Option<ECredentialsPrompter> {
@@ -960,10 +884,6 @@ pub trait ICalComponentExt: IsA<ICalComponent> + 'static {
     #[doc(alias = "i_cal_component_clone")]
     fn clone_(&self) -> Option<ICalComponent> {
         unsafe { from_glib_full(ffi::i_cal_component_clone(ToGlibPtr::<*const ffi::ICalComponent>::to_glib_none(self.as_ref()).0 as _) as *mut ffi::ICalComponent) }
-    }
-    #[doc(alias = "i_cal_component_free")]
-    fn free(&self) {
-        unsafe { ffi::i_cal_component_free(ToGlibPtr::<*const ffi::ICalComponent>::to_glib_none(self.as_ref()).0 as _) }
     }
     #[doc(alias = "i_cal_component_get_description")]
     fn get_description(&self) -> Option<glib::GString> {
@@ -1122,10 +1042,6 @@ impl ICalTime {
     pub fn new_null_time() -> Option<ICalTime> {
         unsafe { from_glib_full(ffi::i_cal_time_new_null_time() as *mut ffi::ICalTime) }
     }
-    #[doc(alias = "i_cal_time_new_today")]
-    pub fn new_today() -> Option<ICalTime> {
-        unsafe { from_glib_full(ffi::i_cal_time_new_today() as *mut ffi::ICalTime) }
-    }
 }
 pub trait ICalTimeExt: IsA<ICalTime> + 'static {
     #[doc(alias = "i_cal_time_clone")]
@@ -1233,129 +1149,15 @@ pub fn i_cal_parser_parse_string(str: &str) -> Option<ICalComponent> {
     unsafe { from_glib_full(ffi::i_cal_parser_parse_string(str.to_glib_none().0) as *mut ffi::ICalComponent) }
 }
 
-pub const E_DEBUG_LOG_DOMAIN_CAL_QUERIES: &str = "CalQueries";
-pub const E_DEBUG_LOG_DOMAIN_GLOG: &str = "GLog";
-pub const E_DEBUG_LOG_DOMAIN_USER: &str = "USER";
-pub const E_NETWORK_MONITOR_ALWAYS_ONLINE_NAME: &str = "\"always-online\"";
-pub const E_OAUTH2_SECRET_ACCESS_TOKEN: &str = "access_token";
-pub const E_OAUTH2_SECRET_EXPIRES_AFTER: &str = "expires_after";
-pub const E_OAUTH2_SECRET_REFRESH_TOKEN: &str = "refresh_token";
 pub const E_SOURCE_CREDENTIAL_PASSWORD: &str = "password";
-pub const E_SOURCE_CREDENTIAL_SSL_TRUST: &str = "ssl-trust";
 pub const E_SOURCE_CREDENTIAL_USERNAME: &str = "username";
-pub const E_SOURCE_EXTENSION_ADDRESS_BOOK: &str = "Address Book";
-pub const E_SOURCE_EXTENSION_ALARMS: &str = "Alarms";
 pub const E_SOURCE_EXTENSION_AUTHENTICATION: &str = "Authentication";
-pub const E_SOURCE_EXTENSION_AUTOCOMPLETE: &str = "Autocomplete";
-pub const E_SOURCE_EXTENSION_AUTOCONFIG: &str = "Autoconfig";
 pub const E_SOURCE_EXTENSION_CALENDAR: &str = "Calendar";
 pub const E_SOURCE_EXTENSION_COLLECTION: &str = "Collection";
-pub const E_SOURCE_EXTENSION_CONFLICT_SEARCH: &str = "Conflict Search";
-pub const E_SOURCE_EXTENSION_CONTACTS_BACKEND: &str = "Contacts Backend";
 pub const E_SOURCE_EXTENSION_GOA: &str = "GNOME Online Accounts";
-pub const E_SOURCE_EXTENSION_LDAP_BACKEND: &str = "LDAP Backend";
 pub const E_SOURCE_EXTENSION_LOCAL_BACKEND: &str = "Local Backend";
-pub const E_SOURCE_EXTENSION_MAIL_ACCOUNT: &str = "Mail Account";
-pub const E_SOURCE_EXTENSION_MAIL_COMPOSITION: &str = "Mail Composition";
-pub const E_SOURCE_EXTENSION_MAIL_IDENTITY: &str = "Mail Identity";
-pub const E_SOURCE_EXTENSION_MAIL_SIGNATURE: &str = "Mail Signature";
-pub const E_SOURCE_EXTENSION_MAIL_SUBMISSION: &str = "Mail Submission";
-pub const E_SOURCE_EXTENSION_MAIL_TRANSPORT: &str = "Mail Transport";
-pub const E_SOURCE_EXTENSION_MDN: &str = "Message Disposition Notifications";
-pub const E_SOURCE_EXTENSION_MEMO_LIST: &str = "Memo List";
 pub const E_SOURCE_EXTENSION_OFFLINE: &str = "Offline";
-pub const E_SOURCE_EXTENSION_OPENPGP: &str = "Pretty Good Privacy (OpenPGP)";
-pub const E_SOURCE_EXTENSION_PROXY: &str = "Proxy";
-pub const E_SOURCE_EXTENSION_REFRESH: &str = "Refresh";
-pub const E_SOURCE_EXTENSION_RESOURCE: &str = "Resource";
-pub const E_SOURCE_EXTENSION_REVISION_GUARDS: &str = "Revision Guards";
 pub const E_SOURCE_EXTENSION_SECURITY: &str = "Security";
-pub const E_SOURCE_EXTENSION_SMIME: &str = "Secure MIME (S/MIME)";
-pub const E_SOURCE_EXTENSION_TASK_LIST: &str = "Task List";
-pub const E_SOURCE_EXTENSION_UOA: &str = "Ubuntu Online Accounts";
-pub const E_SOURCE_EXTENSION_WEATHER_BACKEND: &str = "Weather Backend";
 pub const E_SOURCE_EXTENSION_WEBDAV_BACKEND: &str = "WebDAV Backend";
-pub const E_SOURCE_EXTENSION_WEBDAV_NOTES: &str = "WebDAV Notes";
-pub const E_SOURCE_PARAM_SETTING: i64 = 1;
-pub const E_WEBDAV_CAPABILITY_ACCESS_CONTROL: &str = "access-control";
-pub const E_WEBDAV_CAPABILITY_ADDRESSBOOK: &str = "addressbook";
-pub const E_WEBDAV_CAPABILITY_BIND: &str = "bind";
-pub const E_WEBDAV_CAPABILITY_CALENDAR_ACCESS: &str = "calendar-access";
-pub const E_WEBDAV_CAPABILITY_CALENDAR_AUTO_SCHEDULE: &str = "calendar-auto-schedule";
-pub const E_WEBDAV_CAPABILITY_CALENDAR_PROXY: &str = "calendar-proxy";
-pub const E_WEBDAV_CAPABILITY_CALENDAR_SCHEDULE: &str = "calendar-schedule";
-pub const E_WEBDAV_CAPABILITY_CLASS_1: &str = "1";
-pub const E_WEBDAV_CAPABILITY_CLASS_2: &str = "2";
-pub const E_WEBDAV_CAPABILITY_CLASS_3: &str = "3";
-pub const E_WEBDAV_CAPABILITY_EXTENDED_MKCOL: &str = "extended-mkcol";
-pub const E_WEBDAV_COLLATION_ASCII_CASEMAP: &str = "i;";
-pub const E_WEBDAV_COLLATION_ASCII_CASEMAP_SUFFIX: &str = "ascii-casemap";
-pub const E_WEBDAV_COLLATION_ASCII_NUMERIC: &str = "i;";
-pub const E_WEBDAV_COLLATION_ASCII_NUMERIC_SUFFIX: &str = "ascii-numeric";
-pub const E_WEBDAV_COLLATION_OCTET: &str = "i;";
-pub const E_WEBDAV_COLLATION_OCTET_SUFFIX: &str = "octet";
-pub const E_WEBDAV_COLLATION_UNICODE_CASEMAP: &str = "i;";
-pub const E_WEBDAV_COLLATION_UNICODE_CASEMAP_SUFFIX: &str = "unicode-casemap";
-pub const E_WEBDAV_CONTENT_TYPE_CALENDAR: &str = "text/calendar; charset=\"utf-8\"";
-pub const E_WEBDAV_CONTENT_TYPE_VCARD: &str = "text/vcard; charset=\"utf-8\"";
-pub const E_WEBDAV_CONTENT_TYPE_XML: &str = "application/xml; charset=\"utf-8\"";
-pub const E_WEBDAV_DEPTH_INFINITY: &str = "infinity";
-pub const E_WEBDAV_DEPTH_THIS: &str = "0";
-pub const E_WEBDAV_DEPTH_THIS_AND_CHILDREN: &str = "1";
-pub const E_WEBDAV_NS_CALDAV: &str = "urn:ietf:params:xml:ns:caldav";
-pub const E_WEBDAV_NS_CALENDARSERVER: &str = "http://calendarserver.org/ns/";
-pub const E_WEBDAV_NS_CARDDAV: &str = "urn:ietf:params:xml:ns:carddav";
-pub const E_WEBDAV_NS_DAV: &str = "DAV:";
-pub const E_WEBDAV_NS_ICAL: &str = "http://apple.com/ns/ical/";
-pub const E_CAL_BACKEND_PROPERTY_ALARM_EMAIL_ADDRESS: &str = "alarm-email-address";
-pub const E_CAL_BACKEND_PROPERTY_CAL_EMAIL_ADDRESS: &str = "cal-email-address";
-pub const E_CAL_BACKEND_PROPERTY_DEFAULT_OBJECT: &str = "default-object";
-pub const E_CAL_BACKEND_PROPERTY_REVISION: &str = "revision";
-pub const E_CAL_EVOLUTION_ALARM_UID_PROPERTY: &str = "X-EVOLUTION-ALARM-UID";
-pub const E_CAL_EVOLUTION_ENDDATE_PARAMETER: &str = "X-EVOLUTION-ENDDATE";
-pub const E_CAL_STATIC_CAPABILITY_ALARM_DESCRIPTION: &str = "alarm-description";
-pub const E_CAL_STATIC_CAPABILITY_ALL_DAY_EVENT_AS_TIME: &str = "all-day-event-as-time";
-pub const E_CAL_STATIC_CAPABILITY_BULK_ADDS: &str = "bulk-adds";
-pub const E_CAL_STATIC_CAPABILITY_BULK_MODIFIES: &str = "bulk-modifies";
-pub const E_CAL_STATIC_CAPABILITY_BULK_REMOVES: &str = "bulk-removes";
-pub const E_CAL_STATIC_CAPABILITY_COMPONENT_COLOR: &str = "component-color";
-pub const E_CAL_STATIC_CAPABILITY_CREATE_MESSAGES: &str = "create-messages";
-pub const E_CAL_STATIC_CAPABILITY_DELEGATE_SUPPORTED: &str = "delegate-support";
-pub const E_CAL_STATIC_CAPABILITY_DELEGATE_TO_MANY: &str = "delegate-to-many";
-pub const E_CAL_STATIC_CAPABILITY_HAS_UNACCEPTED_MEETING: &str = "has-unaccepted-meeting";
-pub const E_CAL_STATIC_CAPABILITY_ITIP_SUPPRESS_ON_REMOVE_SUPPORTED: &str = "itip-suppress-on-remove-supported";
-pub const E_CAL_STATIC_CAPABILITY_NO_ALARM_AFTER_START: &str = "no-alarm-after-start";
-pub const E_CAL_STATIC_CAPABILITY_NO_ALARM_REPEAT: &str = "no-alarm-repeat";
-pub const E_CAL_STATIC_CAPABILITY_NO_AUDIO_ALARMS: &str = "no-audio-alarms";
-pub const E_CAL_STATIC_CAPABILITY_NO_CONV_TO_ASSIGN_TASK: &str = "no-conv-to-assign-task";
-pub const E_CAL_STATIC_CAPABILITY_NO_CONV_TO_RECUR: &str = "no-conv-to-recur";
-pub const E_CAL_STATIC_CAPABILITY_NO_DISPLAY_ALARMS: &str = "no-display-alarms";
-pub const E_CAL_STATIC_CAPABILITY_NO_EMAIL_ALARMS: &str = "no-email-alarms";
-pub const E_CAL_STATIC_CAPABILITY_NO_GEN_OPTIONS: &str = "no-general-options";
-pub const E_CAL_STATIC_CAPABILITY_NO_MEMO_START_DATE: &str = "no-memo-start-date";
-pub const E_CAL_STATIC_CAPABILITY_NO_ORGANIZER: &str = "no-organizer";
-pub const E_CAL_STATIC_CAPABILITY_NO_PROCEDURE_ALARMS: &str = "no-procedure-alarms";
-pub const E_CAL_STATIC_CAPABILITY_NO_TASK_ASSIGNMENT: &str = "no-task-assignment";
 pub const E_CAL_STATIC_CAPABILITY_NO_THISANDFUTURE: &str = "no-thisandfuture";
-pub const E_CAL_STATIC_CAPABILITY_NO_THISANDPRIOR: &str = "no-thisandprior";
-pub const E_CAL_STATIC_CAPABILITY_NO_TRANSPARENCY: &str = "no-transparency";
-pub const E_CAL_STATIC_CAPABILITY_ONE_ALARM_ONLY: &str = "one-alarm-only";
-pub const E_CAL_STATIC_CAPABILITY_ORGANIZER_MUST_ACCEPT: &str = "organizer-must-accept";
-pub const E_CAL_STATIC_CAPABILITY_ORGANIZER_MUST_ATTEND: &str = "organizer-must-attend";
-pub const E_CAL_STATIC_CAPABILITY_ORGANIZER_NOT_EMAIL_ADDRESS: &str = "organizer-not-email-address";
-pub const E_CAL_STATIC_CAPABILITY_RECURRENCES_NO_MASTER: &str = "recurrences-no-master-object";
-pub const E_CAL_STATIC_CAPABILITY_REFRESH_SUPPORTED: &str = "refresh-supported";
-pub const E_CAL_STATIC_CAPABILITY_REMOVE_ALARMS: &str = "remove-alarms";
-pub const E_CAL_STATIC_CAPABILITY_REMOVE_ONLY_THIS: &str = "remove-only-this";
-pub const E_CAL_STATIC_CAPABILITY_REQ_SEND_OPTIONS: &str = "require-send-options";
-pub const E_CAL_STATIC_CAPABILITY_RETRACT_SUPPORTED: &str = "retract-supported";
-pub const E_CAL_STATIC_CAPABILITY_SAVE_SCHEDULES: &str = "save-schedules";
-pub const E_CAL_STATIC_CAPABILITY_SIMPLE_MEMO: &str = "simple-memo";
-pub const E_CAL_STATIC_CAPABILITY_SIMPLE_MEMO_WITH_SUMMARY: &str = "simple-memo-with-summary";
-pub const E_CAL_STATIC_CAPABILITY_TASK_CAN_RECUR: &str = "task-can-recur";
-pub const E_CAL_STATIC_CAPABILITY_TASK_DATE_ONLY: &str = "task-date-only";
-pub const E_CAL_STATIC_CAPABILITY_TASK_ESTIMATED_DURATION: &str = "task-estimated-duration";
-pub const E_CAL_STATIC_CAPABILITY_TASK_HANDLE_RECUR: &str = "task-handle-recur";
-pub const E_CAL_STATIC_CAPABILITY_TASK_NO_ALARM: &str = "task-no-alarm";
-pub const E_CAL_STATIC_CAPABILITY_USER_IS_ORGANIZER_ONLY: &str = "user-is-organizer-only";
 pub use crate::ffi::{ECalClientSourceType, E_CAL_CLIENT_SOURCE_TYPE_EVENTS, E_CAL_CLIENT_SOURCE_TYPE_TASKS, E_CAL_CLIENT_SOURCE_TYPE_MEMOS, ECalComponentAlarmAction, E_CAL_COMPONENT_ALARM_NONE, E_CAL_COMPONENT_ALARM_AUDIO, E_CAL_COMPONENT_ALARM_DISPLAY, E_CAL_COMPONENT_ALARM_EMAIL, E_CAL_COMPONENT_ALARM_PROCEDURE, E_CAL_COMPONENT_ALARM_UNKNOWN, ECalComponentAlarmTriggerKind, E_CAL_COMPONENT_ALARM_TRIGGER_NONE, E_CAL_COMPONENT_ALARM_TRIGGER_RELATIVE_START, E_CAL_COMPONENT_ALARM_TRIGGER_RELATIVE_END, E_CAL_COMPONENT_ALARM_TRIGGER_ABSOLUTE, ECalComponentVType, E_CAL_COMPONENT_NO_TYPE, E_CAL_COMPONENT_EVENT, E_CAL_COMPONENT_TODO, E_CAL_COMPONENT_JOURNAL, E_CAL_COMPONENT_FREEBUSY, E_CAL_COMPONENT_TIMEZONE, ECalObjModType, E_CAL_OBJ_MOD_THIS, E_CAL_OBJ_MOD_THIS_AND_PRIOR, E_CAL_OBJ_MOD_THIS_AND_FUTURE, E_CAL_OBJ_MOD_ALL, E_CAL_OBJ_MOD_ONLY_THIS, ECalOperationFlags, E_CAL_OPERATION_FLAG_NONE, E_CAL_OPERATION_FLAG_CONFLICT_FAIL, E_CAL_OPERATION_FLAG_CONFLICT_USE_NEWER, E_CAL_OPERATION_FLAG_CONFLICT_KEEP_SERVER, E_CAL_OPERATION_FLAG_CONFLICT_KEEP_LOCAL, E_CAL_OPERATION_FLAG_CONFLICT_WRITE_COPY, E_CAL_OPERATION_FLAG_DISABLE_ITIP_MESSAGE, ESourceConnectionStatus, E_SOURCE_CONNECTION_STATUS_DISCONNECTED, E_SOURCE_CONNECTION_STATUS_AWAITING_CREDENTIALS, E_SOURCE_CONNECTION_STATUS_SSL_FAILED, E_SOURCE_CONNECTION_STATUS_CONNECTING, E_SOURCE_CONNECTION_STATUS_CONNECTED, ESourceCredentialsReason, E_SOURCE_CREDENTIALS_REASON_UNKNOWN, E_SOURCE_CREDENTIALS_REASON_REQUIRED, E_SOURCE_CREDENTIALS_REASON_REJECTED, E_SOURCE_CREDENTIALS_REASON_SSL_FAILED, E_SOURCE_CREDENTIALS_REASON_ERROR, ETimeParseStatus, E_TIME_PARSE_OK, E_TIME_PARSE_NONE, E_TIME_PARSE_INVALID, ETrustPromptResponse, E_TRUST_PROMPT_RESPONSE_UNKNOWN, E_TRUST_PROMPT_RESPONSE_REJECT, E_TRUST_PROMPT_RESPONSE_ACCEPT, E_TRUST_PROMPT_RESPONSE_ACCEPT_TEMPORARILY, E_TRUST_PROMPT_RESPONSE_REJECT_TEMPORARILY, GClueAccuracyLevel, GCLUE_ACCURACY_LEVEL_NONE, GCLUE_ACCURACY_LEVEL_COUNTRY, GCLUE_ACCURACY_LEVEL_CITY, GCLUE_ACCURACY_LEVEL_NEIGHBORHOOD, GCLUE_ACCURACY_LEVEL_STREET, GCLUE_ACCURACY_LEVEL_EXACT, ICalComponentKind, I_CAL_NO_COMPONENT, I_CAL_ANY_COMPONENT, I_CAL_XROOT_COMPONENT, I_CAL_XATTACH_COMPONENT, I_CAL_VEVENT_COMPONENT, I_CAL_VTODO_COMPONENT, I_CAL_VJOURNAL_COMPONENT, I_CAL_VCALENDAR_COMPONENT, I_CAL_VAGENDA_COMPONENT, I_CAL_VFREEBUSY_COMPONENT, I_CAL_VALARM_COMPONENT, I_CAL_XAUDIOALARM_COMPONENT, I_CAL_XDISPLAYALARM_COMPONENT, I_CAL_XEMAILALARM_COMPONENT, I_CAL_XPROCEDUREALARM_COMPONENT, I_CAL_VTIMEZONE_COMPONENT, I_CAL_XSTANDARD_COMPONENT, I_CAL_XDAYLIGHT_COMPONENT, I_CAL_X_COMPONENT, I_CAL_VSCHEDULE_COMPONENT, I_CAL_VQUERY_COMPONENT, I_CAL_VREPLY_COMPONENT, I_CAL_VCAR_COMPONENT, I_CAL_VCOMMAND_COMPONENT, I_CAL_XLICINVALID_COMPONENT, I_CAL_XLICMIMEPART_COMPONENT, I_CAL_VAVAILABILITY_COMPONENT, I_CAL_XAVAILABLE_COMPONENT, I_CAL_VPOLL_COMPONENT, I_CAL_VVOTER_COMPONENT, I_CAL_XVOTE_COMPONENT, ICalParameterCutype, I_CAL_CUTYPE_X, I_CAL_CUTYPE_INDIVIDUAL, I_CAL_CUTYPE_GROUP, I_CAL_CUTYPE_RESOURCE, I_CAL_CUTYPE_ROOM, I_CAL_CUTYPE_UNKNOWN, I_CAL_CUTYPE_NONE, ICalParameterPartstat, I_CAL_PARTSTAT_X, I_CAL_PARTSTAT_NEEDSACTION, I_CAL_PARTSTAT_ACCEPTED, I_CAL_PARTSTAT_DECLINED, I_CAL_PARTSTAT_TENTATIVE, I_CAL_PARTSTAT_DELEGATED, I_CAL_PARTSTAT_COMPLETED, I_CAL_PARTSTAT_INPROCESS, I_CAL_PARTSTAT_FAILED, I_CAL_PARTSTAT_NONE, ICalParameterRole, I_CAL_ROLE_X, I_CAL_ROLE_CHAIR, I_CAL_ROLE_REQPARTICIPANT, I_CAL_ROLE_OPTPARTICIPANT, I_CAL_ROLE_NONPARTICIPANT, I_CAL_ROLE_NONE, ICalPropertyKind, I_CAL_ANY_PROPERTY, I_CAL_ACCEPTRESPONSE_PROPERTY, I_CAL_ACKNOWLEDGED_PROPERTY, I_CAL_ACTION_PROPERTY, I_CAL_ALLOWCONFLICT_PROPERTY, I_CAL_ATTACH_PROPERTY, I_CAL_ATTENDEE_PROPERTY, I_CAL_BUSYTYPE_PROPERTY, I_CAL_CALID_PROPERTY, I_CAL_CALMASTER_PROPERTY, I_CAL_CALSCALE_PROPERTY, I_CAL_CAPVERSION_PROPERTY, I_CAL_CARLEVEL_PROPERTY, I_CAL_CARID_PROPERTY, I_CAL_CATEGORIES_PROPERTY, I_CAL_CLASS_PROPERTY, I_CAL_CMD_PROPERTY, I_CAL_COLOR_PROPERTY, I_CAL_COMMENT_PROPERTY, I_CAL_COMPLETED_PROPERTY, I_CAL_COMPONENTS_PROPERTY, I_CAL_CONTACT_PROPERTY, I_CAL_CREATED_PROPERTY, I_CAL_CSID_PROPERTY, I_CAL_DATEMAX_PROPERTY, I_CAL_DATEMIN_PROPERTY, I_CAL_DECREED_PROPERTY, I_CAL_DEFAULTCHARSET_PROPERTY, I_CAL_DEFAULTLOCALE_PROPERTY, I_CAL_DEFAULTTZID_PROPERTY, I_CAL_DEFAULTVCARS_PROPERTY, I_CAL_DENY_PROPERTY, I_CAL_DESCRIPTION_PROPERTY, I_CAL_DTEND_PROPERTY, I_CAL_DTSTAMP_PROPERTY, I_CAL_DTSTART_PROPERTY, I_CAL_DUE_PROPERTY, I_CAL_DURATION_PROPERTY, I_CAL_ESTIMATEDDURATION_PROPERTY, I_CAL_EXDATE_PROPERTY, I_CAL_EXPAND_PROPERTY, I_CAL_EXRULE_PROPERTY, I_CAL_FREEBUSY_PROPERTY, I_CAL_GEO_PROPERTY, I_CAL_GRANT_PROPERTY, I_CAL_ITIPVERSION_PROPERTY, I_CAL_LASTMODIFIED_PROPERTY, I_CAL_LOCATION_PROPERTY, I_CAL_MAXCOMPONENTSIZE_PROPERTY, I_CAL_MAXDATE_PROPERTY, I_CAL_MAXRESULTS_PROPERTY, I_CAL_MAXRESULTSSIZE_PROPERTY, I_CAL_METHOD_PROPERTY, I_CAL_MINDATE_PROPERTY, I_CAL_MULTIPART_PROPERTY, I_CAL_NAME_PROPERTY, I_CAL_ORGANIZER_PROPERTY, I_CAL_OWNER_PROPERTY, I_CAL_PERCENTCOMPLETE_PROPERTY, I_CAL_PERMISSION_PROPERTY, I_CAL_POLLCOMPLETION_PROPERTY, I_CAL_POLLITEMID_PROPERTY, I_CAL_POLLMODE_PROPERTY, I_CAL_POLLPROPERTIES_PROPERTY, I_CAL_POLLWINNER_PROPERTY, I_CAL_PRIORITY_PROPERTY, I_CAL_PRODID_PROPERTY, I_CAL_QUERY_PROPERTY, I_CAL_QUERYLEVEL_PROPERTY, I_CAL_QUERYID_PROPERTY, I_CAL_QUERYNAME_PROPERTY, I_CAL_RDATE_PROPERTY, I_CAL_RECURACCEPTED_PROPERTY, I_CAL_RECUREXPAND_PROPERTY, I_CAL_RECURLIMIT_PROPERTY, I_CAL_RECURRENCEID_PROPERTY, I_CAL_RELATEDTO_PROPERTY, I_CAL_RELCALID_PROPERTY, I_CAL_REPEAT_PROPERTY, I_CAL_REPLYURL_PROPERTY, I_CAL_REQUESTSTATUS_PROPERTY, I_CAL_RESOURCES_PROPERTY, I_CAL_RESPONSE_PROPERTY, I_CAL_RESTRICTION_PROPERTY, I_CAL_RRULE_PROPERTY, I_CAL_SCOPE_PROPERTY, I_CAL_SEQUENCE_PROPERTY, I_CAL_STATUS_PROPERTY, I_CAL_STORESEXPANDED_PROPERTY, I_CAL_SUMMARY_PROPERTY, I_CAL_TARGET_PROPERTY, I_CAL_TASKMODE_PROPERTY, I_CAL_TRANSP_PROPERTY, I_CAL_TRIGGER_PROPERTY, I_CAL_TZID_PROPERTY, I_CAL_TZIDALIASOF_PROPERTY, I_CAL_TZNAME_PROPERTY, I_CAL_TZOFFSETFROM_PROPERTY, I_CAL_TZOFFSETTO_PROPERTY, I_CAL_TZUNTIL_PROPERTY, I_CAL_TZURL_PROPERTY, I_CAL_UID_PROPERTY, I_CAL_URL_PROPERTY, I_CAL_VERSION_PROPERTY, I_CAL_VOTER_PROPERTY, I_CAL_X_PROPERTY, I_CAL_XLICCLASS_PROPERTY, I_CAL_XLICCLUSTERCOUNT_PROPERTY, I_CAL_XLICERROR_PROPERTY, I_CAL_XLICMIMECHARSET_PROPERTY, I_CAL_XLICMIMECID_PROPERTY, I_CAL_XLICMIMECONTENTTYPE_PROPERTY, I_CAL_XLICMIMEENCODING_PROPERTY, I_CAL_XLICMIMEFILENAME_PROPERTY, I_CAL_XLICMIMEOPTINFO_PROPERTY, I_CAL_NO_PROPERTY, ICalRecurrenceFrequency, I_CAL_SECONDLY_RECURRENCE, I_CAL_MINUTELY_RECURRENCE, I_CAL_HOURLY_RECURRENCE, I_CAL_DAILY_RECURRENCE, I_CAL_WEEKLY_RECURRENCE, I_CAL_MONTHLY_RECURRENCE, I_CAL_YEARLY_RECURRENCE, I_CAL_NO_RECURRENCE};

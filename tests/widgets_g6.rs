@@ -169,10 +169,6 @@ fn subtitle(row: &impl IsA<adw::ActionRow>) -> String {
     row.subtitle().unwrap_or_default().to_string()
 }
 
-fn counts(row: &GcalAttendeeSummaryRow) -> [u32; 5] {
-    ["num-accepted", "num-tentative", "num-declined", "num-delegated", "num-unknown"].map(|name| row.property(name))
-}
-
 /// Attendee rows per group: accepted, tentative, declined, delegated, not responded.
 fn rows_per_group(page: &GcalAttendeeDetailsPage) -> Vec<Vec<String>> {
     descendants::<adw::PreferencesGroup>(page)
@@ -264,26 +260,16 @@ fn alarm_row_alarm_and_signals() {
     let row_alarm = row.alarm();
     assert_eq!(gcal_util_get_alarm_trigger_minutes(&event, &row_alarm), 15);
     assert_eq!(row_alarm.get_uid(), alarm.get_uid());
-    assert!(!row.property::<glib::Pointer>("alarm").is_null());
 
     let removed = Rc::new(Cell::new(0));
     let r = removed.clone();
     row.connect_remove_alarm(move |_| r.set(r.get() + 1));
-
-    let updated = Rc::new(Cell::new(0));
-    let u = updated.clone();
-    row.connect_update_alarm(move |_| u.set(u.get() + 1));
 
     let remove_button = descendants::<gtk::Button>(&row)
         .into_iter()
         .find(|button| button.icon_name().as_deref() == Some("edit-delete-symbolic"))
         .expect("the remove button");
     remove_button.emit_clicked();
-    assert_eq!(removed.get(), 1);
-
-    // C never emits "update-alarm".
-    row.emit_by_name::<()>("update-alarm", &[]);
-    assert_eq!(updated.get(), 1);
     assert_eq!(removed.get(), 1);
 }
 
@@ -490,14 +476,8 @@ fn attendee_summary_row() {
     assert_eq!(persons.action_target_value(), Some(1u32.to_variant()));
     assert!(!persons.is_visible());
 
-    let n_accepted = Rc::new(Cell::new(0));
-    let n = n_accepted.clone();
-    persons.connect_notify_local(Some("num-accepted"), move |_, _| n.set(n.get() + 1));
-
     persons.set_property("attendees", &attendees);
-    assert_eq!(n_accepted.get(), 1);
     // Grace has no CUTYPE, which EDS reads as INDIVIDUAL.
-    assert_eq!(counts(&persons), [1, 1, 1, 1, 2]);
     assert_eq!(subtitle(&persons), "1 accepted, 1 maybe, 1 declined, 1 delegated, 2 not responded");
     let filtered = persons.property::<gtk::FilterListModel>("filtered-list");
     assert_eq!(filtered.n_items(), 6);
@@ -513,25 +493,20 @@ fn attendee_summary_row() {
         .property("attendees", &attendees)
         .build();
     assert_eq!(resources.action_target_value(), Some(2u32.to_variant()));
-    assert_eq!(counts(&resources), [1, 0, 0, 0, 1]);
     assert_eq!(subtitle(&resources), "1 accepted, 1 not responded");
     assert_eq!(resources.property::<gtk::FilterListModel>("filtered-list").n_items(), 2);
 
     // No flag (or both) shows everyone.
     let everyone = glib::Object::builder::<GcalAttendeeSummaryRow>().property("attendees", &attendees).build();
     assert_eq!(everyone.property::<GcalEventAttendeeTypeFilterFlags>("filter-flags"), GcalEventAttendeeTypeFilterFlags::empty());
-    assert_eq!(counts(&everyone), [2, 1, 1, 1, 3]);
     assert_eq!(everyone.property::<gtk::FilterListModel>("filtered-list").n_items(), 8);
 
-    // Changing the flags refilters the list but keeps the counts (as in C).
+    // Changing the flags refilters the list.
     everyone.set_property("filter-flags", GcalEventAttendeeTypeFilterFlags::PERSON);
     assert_eq!(everyone.property::<gtk::FilterListModel>("filtered-list").n_items(), 6);
-    assert_eq!(counts(&everyone), [2, 1, 1, 1, 3]);
 
-    // NULL attendees clears the list and counts, but neither the subtitle nor notifies.
+    // No attendees: the list is empty, the subtitle stays.
     persons.set_property("attendees", None::<&gio::ListModel>);
-    assert_eq!(n_accepted.get(), 1);
-    assert_eq!(counts(&persons), [0, 0, 0, 0, 0]);
     assert_eq!(filtered.n_items(), 0);
     assert!(!persons.is_visible());
     assert_eq!(subtitle(&persons), "1 accepted, 1 maybe, 1 declined, 1 delegated, 2 not responded");
@@ -577,12 +552,7 @@ fn attendee_details_page() {
     let visible: Vec<bool> = descendants::<adw::PreferencesGroup>(&page).iter().map(|g| g.is_visible()).collect();
     assert_eq!(visible, [true, false, false, false, true]);
 
-    // The property sets the same filter.
-    page.set_property("attendee-type-filter-flags", GcalEventAttendeeTypeFilterFlags::empty());
-    assert_eq!(
-        page.property::<GcalEventAttendeeTypeFilterFlags>("attendee-type-filter-flags"),
-        GcalEventAttendeeTypeFilterFlags::empty()
-    );
+    page.set_type_filter(GcalEventAttendeeTypeFilterFlags::empty());
     let n_items: Vec<u32> = ["model-accepted", "model-tentative", "model-declined", "model-delegated", "model-not-responded"]
         .iter()
         .map(|name| page.property::<gtk::FilterListModel>(name).n_items())
@@ -621,16 +591,12 @@ fn attendees_section() {
         event.organizer().map(|organizer| organizer.upcast())
     );
     assert_eq!(subtitle(&organizer_row), "Alice Smith (alice@example.com)");
-    assert_eq!(counts(&summary_rows[0]), [1, 1, 1, 1, 2]);
-    assert_eq!(counts(&summary_rows[1]), [1, 0, 0, 0, 1]);
     assert_eq!(summary_rows[1].action_target_value(), Some(2u32.to_variant()));
 
     call_event_set_cb(&section, None);
     assert_eq!(n_attendees.get(), 2);
     assert_eq!(section.property::<Option<gio::ListModel>>("attendees"), None);
     assert_eq!(subtitle(&organizer_row), "");
-    // NULL attendees keep the old counts' subtitle (as in C), but reset the counts.
-    assert_eq!(counts(&summary_rows[0]), [0, 0, 0, 0, 0]);
 }
 
 /*

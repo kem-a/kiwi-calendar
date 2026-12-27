@@ -18,7 +18,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::sync::OnceLock;
 
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -66,7 +65,8 @@ pub enum GDesktopWeekday {
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Default, glib::Properties)]
+    #[properties(wrapper_type = super::GcalContext)]
     pub struct GcalContext {
         pub(super) settings_portal: OnceCell<gio::DBusProxy>,
 
@@ -74,10 +74,15 @@ mod imp {
         pub(super) manager: OnceCell<GcalManager>,
         pub(super) search_engine: RefCell<Option<GcalSearchEngine>>,
         pub(super) settings: OnceCell<gio::Settings>,
+        #[property(get, explicit_notify, builder(GcalTimeFormat::Format24h))]
         pub(super) time_format: Cell<GcalTimeFormat>,
         pub(super) weather_service: OnceCell<GcalWeatherService>,
 
         pub(super) timezone_monitor: OnceCell<GcalTimeZoneMonitor>,
+        // The desktop setting, kept in sync through the settings portal; a `default` setting is
+        // resolved to the locale's first weekday. `Default` until startup() reads the setting, and
+        // stays so if the portal fails.
+        #[property(get, explicit_notify, builder(GDesktopWeekday::Default))]
         pub(super) week_start_day: Cell<GDesktopWeekday>,
     }
 
@@ -88,83 +93,10 @@ mod imp {
         type ParentType = glib::Object;
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalContext {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<GcalClock>("clock")
-                        .nick("Wall clock")
-                        .blurb("Main clock driving the calendar timeline")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<GcalManager>("manager")
-                        .nick("Data manager")
-                        .blurb("Data manager of the application")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<GcalSearchEngine>("search-engine")
-                        .nick("Search engine")
-                        .blurb("Search engine")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<gio::Settings>("settings")
-                        .nick("Kiwi Calendar settings")
-                        .blurb("Kiwi Calendar settings")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecEnum::builder_with_default("time-format", GcalTimeFormat::Format24h)
-                        .nick("Time format")
-                        .blurb("System time format")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecBoxed::builder::<glib::TimeZone>("timezone")
-                        .nick("Timezone")
-                        .blurb("System timezone")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<GcalWeatherService>("weather-service")
-                        .nick("Weather service")
-                        .blurb("Weather service")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecEnum::builder_with_default(
-                        "week-start-day",
-                        weekday_from_value(gcal_util_get_first_weekday_iso()),
-                    )
-                    .read_only()
-                    .explicit_notify()
-                    .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-            match pspec.name() {
-                "clock" => obj.clock().to_value(),
-                "manager" => obj.manager().to_value(),
-                "search-engine" => self.search_engine.borrow().to_value(),
-                "settings" => obj.settings().to_value(),
-                "time-format" => obj.time_format().to_value(),
-                "timezone" => obj.timezone().to_value(),
-                "weather-service" => obj.weather_service().to_value(),
-                "week-start-day" => obj.week_start_day().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
-
-            let obj = self.obj();
 
             let _ = self.clock.set(GcalClock::new());
             let _ = self.settings.set(gio::Settings::new("io.github.kem_a.kiwicalendar"));
@@ -172,12 +104,6 @@ mod imp {
             self.time_format.set(GcalTimeFormat::Format24h);
 
             let timezone_monitor = GcalTimeZoneMonitor::new();
-            let weak = obj.downgrade();
-            timezone_monitor.connect_notify_local(Some("timezone"), move |_, _| {
-                if let Some(context) = weak.upgrade() {
-                    on_timezone_changed_cb(&context);
-                }
-            });
             let _ = self.timezone_monitor.set(timezone_monitor);
 
             // Time format
@@ -358,10 +284,6 @@ fn on_portal_proxy_signal_cb(context: &GcalContext, signal_name: &str, parameter
     }
 }
 
-fn on_timezone_changed_cb(context: &GcalContext) {
-    context.notify("timezone");
-}
-
 impl GcalContext {
     /// Only one context must be available during the application lifetime.
     pub fn new() -> GcalContext {
@@ -383,17 +305,6 @@ impl GcalContext {
 
     pub fn settings(&self) -> gio::Settings {
         self.imp().settings.get().expect("constructed").clone()
-    }
-
-    pub fn time_format(&self) -> GcalTimeFormat {
-        self.imp().time_format.get()
-    }
-
-    /// The "week-start-day" desktop setting, kept in sync through the settings portal; a
-    /// `default` setting is resolved to the locale's first weekday. As in C, this is
-    /// `Default` until `startup()` reads the setting, and stays so if the portal fails.
-    pub fn week_start_day(&self) -> GDesktopWeekday {
-        self.imp().week_start_day.get()
     }
 
     pub fn timezone(&self) -> glib::TimeZone {

@@ -37,8 +37,6 @@ pub enum GcalWindowView {
     Week = 1,
     #[enum_value(name = "GCAL_WINDOW_VIEW_AGENDA", nick = "agenda")]
     Agenda = 2,
-    #[enum_value(name = "GCAL_WINDOW_VIEW_N_VIEWS", nick = "n-views")]
-    NViews = 3,
 }
 
 #[glib::flags(name = "GcalWeekDay")]

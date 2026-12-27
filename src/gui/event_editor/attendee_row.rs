@@ -19,7 +19,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::gdk;
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use crate::core::event_attendee::GcalEventAttendee;
 use crate::enums::{GcalEventAttendeePartStat, GcalEventAttendeeRole};
@@ -116,7 +115,7 @@ mod imp {
             obj.set_property("subtitle", subtitle.as_deref());
         }
 
-        fn set_up_row_content(&self, attendee: &GcalEventAttendee) {
+        pub(super) fn set_up_row_content(&self, attendee: &GcalEventAttendee) {
             self.set_up_row_title_and_subtitle(attendee);
 
             // set role
@@ -130,41 +129,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalAttendeeRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                // GcalAttendeeRow:attendee:
-                //
-                // A reference to a #GcalEventAttendee for which this row is displayed.
-                vec![glib::ParamSpecObject::builder::<GcalEventAttendee>("attendee").construct_only().build()]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "attendee" => self.attendee.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "attendee" => {
-                    assert!(self.attendee.borrow().is_none());
-
-                    let attendee = value.get::<Option<GcalEventAttendee>>().expect("a GcalEventAttendee");
-
-                    // GObject sets construct-only properties to NULL when they are not given.
-                    if let Some(attendee) = &attendee {
-                        self.set_up_row_content(attendee);
-                    }
-
-                    self.attendee.replace(attendee);
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -213,7 +177,10 @@ glib::wrapper! {
 impl GcalAttendeeRow {
     /// Creates a new #GcalAttendeeRow widget displaying `attendee`.
     pub fn new(attendee: &GcalEventAttendee) -> GcalAttendeeRow {
-        glib::Object::builder().property("attendee", attendee).build()
+        let row: GcalAttendeeRow = glib::Object::new();
+        row.imp().set_up_row_content(attendee);
+        row.imp().attendee.replace(Some(attendee.clone()));
+        row
     }
 
     /// The displayed #GcalEventAttendee.

@@ -187,8 +187,8 @@ mod imp {
             self.weather_info.replace(weather_info.clone());
 
             if let Some(weather_info) = weather_info {
-                let icon_name = weather_info.icon_name();
-                let temp_str = weather_info.temperature();
+                let icon_name = weather_info.icon_name;
+                let temp_str = weather_info.temperature;
 
                 self.weather_icon.set_icon_name(Some(&icon_name));
                 self.temp_label.set_text(&temp_str);

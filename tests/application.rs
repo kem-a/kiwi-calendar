@@ -81,10 +81,7 @@ mod private_bus {
     use gtk::gdk;
 
     use kiwi_calendar::config::APPLICATION_ID;
-    use kiwi_calendar::core::context::GcalContext;
-    use kiwi_calendar::core::manager::GcalManager;
     use kiwi_calendar::gui::application::GcalApplication;
-    use kiwi_calendar::search::search_engine::GcalSearchEngine;
 
     use super::PRIVATE_BUS_ENV;
 
@@ -146,10 +143,7 @@ mod private_bus {
         assert!(app.flags().contains(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN));
 
         // The context exists before startup
-        let context = app.property::<GcalContext>("context");
-        assert_eq!(context, app.context());
-        assert_eq!(app.property::<GcalManager>("manager"), context.manager());
-        assert!(context.property::<Option<GcalSearchEngine>>("search-engine").is_none());
+        let context = app.context();
 
         app.register(gio::Cancellable::NONE).expect("registration");
         assert!(app.is_registered());
@@ -163,23 +157,23 @@ mod private_bus {
         assert_eq!(gtk::Window::default_icon_name().as_deref(), Some(APPLICATION_ID));
 
         // From the resource base path: shortcuts-dialog.ui adds app.shortcuts and its
-        // accelerator, style.css (label.month-name) is loaded for the display
+        // accelerator, style.css (datechooser .weekday) is loaded for the display
         assert!(app.has_action("shortcuts"));
         assert!(!app.accels_for_action("app.shortcuts").is_empty());
 
         let window = gtk::Window::new();
         let plain = gtk::Label::new(Some("plain"));
-        let month_name = gtk::Label::new(Some("month"));
-        month_name.add_css_class("month-name");
-        let labels = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let weekday = gtk::Label::new(Some("weekday"));
+        weekday.add_css_class("weekday");
+        let labels = gtk::Box::builder().css_name("datechooser").build();
         labels.append(&plain);
-        labels.append(&month_name);
+        labels.append(&weekday);
         window.set_child(Some(&labels));
-        assert_ne!(plain.color(), month_name.color());
+        assert_ne!(plain.color(), weekday.color());
         window.destroy();
 
         // GcalContext::startup() ran, without any calendar on this bus
-        assert!(context.property::<Option<GcalSearchEngine>>("search-engine").is_some());
+        context.search_engine();
         assert!(context.manager().calendars().is_empty());
         let _ = context.manager().timeline();
 

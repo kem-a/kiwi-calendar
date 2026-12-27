@@ -19,7 +19,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use glib::translate::IntoGlib;
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use crate::gui::common::date_chooser::GcalDateChooser;
 use crate::gui::views::view::GcalViewExt;
@@ -29,10 +28,19 @@ const G_LOG_DOMAIN: &str = "GcalDateChooserRow";
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-date-chooser-row.ui")]
+    #[properties(wrapper_type = super::GcalDateChooserRow)]
     pub struct GcalDateChooserRow {
         /* widgets */
+        // The date of the inner chooser. Only the date part is used (as UTC midnight).
+        #[property(
+            name = "date",
+            type = glib::DateTime,
+            get = |imp: &Self| GcalViewExt::date(&*imp.date_chooser),
+            set = Self::set_date,
+            explicit_notify,
+        )]
         #[template_child]
         pub(super) date_chooser: TemplateChild<GcalDateChooser>,
 
@@ -160,45 +168,25 @@ mod imp {
                 self.set_show_weekdate_from_variant(&value);
             }
         }
+
+        fn set_date(&self, date: glib::DateTime) {
+            let date_utc = glib::DateTime::from_utc(date.year(), date.month(), date.day_of_month(), 0, 0, 0.0)
+                .expect("a valid UTC date");
+
+            GcalViewExt::set_date(&*self.date_chooser, &date_utc);
+
+            self.update_entry();
+
+            self.obj().notify_date();
+        }
     }
 
     /*
      * GObject overrides
      */
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalDateChooserRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The current date of the selector.
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("date")
-                        .nick("Date of the chooser row")
-                        .blurb("The current date of the chooser row")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "date" => {
-                    if let Some(date) = value.get::<Option<glib::DateTime>>().unwrap() {
-                        self.obj().set_date(&date);
-                    }
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "date" => self.obj().date().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -251,23 +239,3 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget, gtk::Editable;
 }
 
-impl GcalDateChooserRow {
-    /// The date of the inner `GcalDateChooser`.
-    pub fn date(&self) -> glib::DateTime {
-        GcalViewExt::date(&*self.imp().date_chooser)
-    }
-
-    /// Only the date part is used (as UTC midnight).
-    pub fn set_date(&self, date: &glib::DateTime) {
-        let imp = self.imp();
-
-        let date_utc = glib::DateTime::from_utc(date.year(), date.month(), date.day_of_month(), 0, 0, 0.0)
-            .expect("a valid UTC date");
-
-        GcalViewExt::set_date(&*imp.date_chooser, &date_utc);
-
-        imp.update_entry();
-
-        self.notify("date");
-    }
-}

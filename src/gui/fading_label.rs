@@ -7,14 +7,11 @@
 // Copied from libadwaita 1.8 and adapted for use in gnome-calendar.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::sync::OnceLock;
 
 use glib::translate::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene, gsk, pango};
-
-use crate::gui::bidi::gcal_find_base_dir;
 
 const FADE_WIDTH: f32 = 18.0;
 
@@ -26,34 +23,19 @@ fn pango_pixels_ceil(d: i32) -> i32 {
 mod imp {
     use super::*;
 
+    #[derive(Default, glib::Properties)]
+    #[properties(wrapper_type = super::GcalFadingLabel)]
     pub struct GcalFadingLabel {
         pub(super) layout: OnceCell<pango::Layout>,
 
         pub(super) cached_text_node: RefCell<Option<gsk::RenderNode>>,
         /// x and width of the cached logical extents.
-        pub(super) cached_extents: Cell<(i32, i32)>,
-        pub(super) cached_extents_valid: Cell<bool>,
-        pub(super) cached_ascent: Cell<i32>,
-        pub(super) cached_descent: Cell<i32>,
+        pub(super) cached_extents: Cell<Option<(i32, i32)>>,
+        /// Ascent plus descent of the font.
+        pub(super) cached_line_pixels: Cell<Option<i32>>,
 
+        #[property(get, set = Self::set_text, explicit_notify, nullable)]
         pub(super) text: RefCell<Option<String>>,
-
-        pub(super) align: Cell<f32>,
-    }
-
-    impl Default for GcalFadingLabel {
-        fn default() -> Self {
-            Self {
-                layout: OnceCell::new(),
-                cached_text_node: RefCell::default(),
-                cached_extents: Cell::default(),
-                cached_extents_valid: Cell::new(false),
-                cached_ascent: Cell::new(-1),
-                cached_descent: Cell::new(-1),
-                text: RefCell::default(),
-                align: Cell::new(0.0),
-            }
-        }
     }
 
     #[glib::object_subclass]
@@ -83,47 +65,14 @@ mod imp {
             let widget: glib::translate::Borrowed<gtk::Widget> = from_glib_borrow(widget);
             let this = widget.downcast_ref::<super::GcalFadingLabel>().unwrap().imp();
 
-            this.cached_ascent.set(-1);
-            this.cached_descent.set(-1);
-            this.cached_extents_valid.set(false);
-            this.cached_text_node.replace(None);
+            this.clear_cache();
 
             widget.queue_draw();
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalFadingLabel {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecString::builder("text").explicit_notify().build(),
-                    glib::ParamSpecFloat::builder("align")
-                        .minimum(0.0)
-                        .maximum(1.0)
-                        .default_value(0.0)
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "text" => self.text.borrow().to_value(),
-                "align" => self.obj().align().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "text" => self.obj().set_text(value.get::<Option<&str>>().unwrap()),
-                "align" => self.obj().set_align(value.get().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -159,11 +108,11 @@ mod imp {
                 return;
             }
 
-            if !self.cached_extents_valid.get() {
+            let (extents_x, extents_width) = self.cached_extents.get().unwrap_or_else(|| {
                 let (_, logical) = self.layout().pixel_extents();
-                self.cached_extents.set((logical.x(), logical.width()));
-                self.cached_extents_valid.set(true);
-            }
+                self.cached_extents.set(Some((logical.x(), logical.width())));
+                (logical.x(), logical.width())
+            });
 
             if self.cached_text_node.borrow().is_none() {
                 let foreground_color = widget.color();
@@ -178,13 +127,11 @@ mod imp {
                 return;
             };
 
-            let (extents_x, extents_width) = self.cached_extents.get();
             if extents_x + extents_width <= width {
                 snapshot.append_node(&text_node);
                 return;
             }
 
-            let align = if self.is_rtl() { 1.0 - self.align.get() } else { self.align.get() };
             let (width, height) = (width as f32, height as f32);
             let stops = [
                 gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, 1.0)),
@@ -193,16 +140,14 @@ mod imp {
 
             snapshot.push_mask(gsk::MaskMode::InvertedAlpha);
 
-            if align > 0.0 {
+            if self.is_rtl() {
                 snapshot.append_linear_gradient(
                     &graphene::Rect::new(0.0, 0.0, FADE_WIDTH, height),
                     &graphene::Point::new(0.0, 0.0),
                     &graphene::Point::new(FADE_WIDTH, 0.0),
                     &stops,
                 );
-            }
-
-            if align < 1.0 {
+            } else {
                 snapshot.append_linear_gradient(
                     &graphene::Rect::new(width - FADE_WIDTH, 0.0, FADE_WIDTH, height),
                     &graphene::Point::new(width, 0.0),
@@ -229,7 +174,7 @@ mod imp {
 
         fn is_rtl(&self) -> bool {
             let pango_direction = match self.text.borrow().as_deref() {
-                Some(text) => gcal_find_base_dir(text),
+                Some(text) => pango::find_base_dir(text),
                 None => pango::Direction::Neutral,
             };
 
@@ -245,15 +190,36 @@ mod imp {
         }
 
         fn line_pixels(&self) -> i32 {
-            if self.cached_ascent.get() == -1 || self.cached_descent.get() == -1 {
-                let context = self.obj().pango_context();
-                let metrics = context.metrics(None, None);
-
-                self.cached_ascent.set(metrics.ascent());
-                self.cached_descent.set(metrics.descent());
+            if let Some(line_pixels) = self.cached_line_pixels.get() {
+                return line_pixels;
             }
 
-            self.cached_ascent.get() + self.cached_descent.get()
+            let metrics = self.obj().pango_context().metrics(None, None);
+            let line_pixels = metrics.ascent() + metrics.descent();
+            self.cached_line_pixels.set(Some(line_pixels));
+            line_pixels
+        }
+
+        fn clear_cache(&self) {
+            self.cached_line_pixels.set(None);
+            self.cached_extents.set(None);
+            self.cached_text_node.replace(None);
+        }
+
+        fn set_text(&self, text: Option<String>) {
+            if *self.text.borrow() == text {
+                return;
+            }
+
+            self.layout().set_text(text.as_deref().unwrap_or(""));
+
+            self.text.replace(text);
+
+            self.clear_cache();
+
+            self.obj().queue_draw();
+
+            self.obj().notify_text();
         }
     }
 }
@@ -264,48 +230,3 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-impl GcalFadingLabel {
-    pub fn text(&self) -> Option<glib::GString> {
-        self.imp().text.borrow().as_deref().map(Into::into)
-    }
-
-    pub fn set_text(&self, text: Option<&str>) {
-        let imp = self.imp();
-
-        if imp.text.borrow().as_deref() == text {
-            return;
-        }
-
-        imp.text.replace(text.map(str::to_owned));
-
-        imp.layout().set_text(text.unwrap_or(""));
-
-        imp.cached_ascent.set(-1);
-        imp.cached_descent.set(-1);
-        imp.cached_extents_valid.set(false);
-        imp.cached_text_node.replace(None);
-
-        self.queue_draw();
-
-        self.notify("text");
-    }
-
-    pub fn align(&self) -> f32 {
-        self.imp().align.get()
-    }
-
-    pub fn set_align(&self, align: f32) {
-        let imp = self.imp();
-        let align = align.clamp(0.0, 1.0);
-
-        if (imp.align.get() - align).abs() < f32::EPSILON {
-            return;
-        }
-
-        imp.align.set(align);
-
-        self.queue_draw();
-
-        self.notify("align");
-    }
-}

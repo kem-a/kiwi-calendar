@@ -71,8 +71,6 @@ mod imp {
     #[properties(wrapper_type = super::GcalAgendaView)]
     pub struct GcalAgendaView {
         #[template_child]
-        pub(super) scrolled_window: TemplateChild<gtk::Widget>,
-        #[template_child]
         pub(super) list_view: TemplateChild<gtk::ListView>,
 
         // property
@@ -83,7 +81,12 @@ mod imp {
         #[template_child]
         pub(super) flatten_model: TemplateChild<gtk::FlattenListModel>,
 
-        #[property(name = "active-date", get = Self::active_date, set = Self::set_active_date, override_interface = GcalView)]
+        #[property(
+            name = "active-date",
+            get = Self::active_date,
+            set = Self::set_active_date,
+            override_interface = GcalView,
+        )]
         active_date: PhantomData<Option<glib::DateTime>>,
         #[property(name = "time-direction", get = Self::time_direction, override_interface = GcalView)]
         time_direction: PhantomData<gtk::Orientation>,

@@ -16,11 +16,6 @@ use crate::gui::calendar_management::calendar_management_page::{
 use crate::i18n::{c_format, ngettext, pgettext};
 use crate::utils::utils::gcal_default_application;
 
-/// `g_strstrip`: removes leading and trailing ASCII whitespace.
-fn g_strstrip(s: &str) -> &str {
-    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
-}
-
 mod imp {
     use super::*;
 
@@ -81,7 +76,7 @@ mod imp {
             self.local_source.replace(None);
 
             let text = self.local_calendar_name_row.text();
-            let calendar_name = g_strstrip(&text);
+            let calendar_name = text.trim_ascii();
 
             if !calendar_name.is_empty() {
                 let color = self.local_calendar_color_button.rgba();

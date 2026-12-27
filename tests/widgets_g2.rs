@@ -273,11 +273,7 @@ fn event_widget_with_event() {
         assert!(widget.has_css_class("vertical"));
         assert!(!widget.has_css_class("horizontal"));
 
-        let clone = widget.clone_widget();
-        assert!(widget.equal(&clone));
-        assert_eq!(clone.compare_by_start_date(&widget), -1);
-        assert!(clone.compare_by_length(&widget) < 0);
-        assert!(clone.sort_events(&widget) < 0);
+        assert!(widget.equal(&GcalEventWidget::new(&event)));
 
         widget.set_event(None);
         assert_eq!(widget.event(), None);
@@ -352,7 +348,6 @@ fn event_popover() {
     with_application(|| {
         let event = stub_event();
         let popover = GcalEventPopover::new(&event);
-        assert_eq!(popover.property::<Option<GcalEvent>>("event").as_ref(), Some(&event));
 
         let edits = Rc::new(Cell::new(0));
         let e = edits.clone();
@@ -433,7 +428,6 @@ fn quick_add_popover_range() {
 
     with_application(|| {
         let popover = GcalQuickAddPopover::new();
-        let notify = count_notify(&popover, "range");
         assert!(popover.range().is_none());
 
         let today = glib::DateTime::now_local().unwrap();
@@ -441,10 +435,7 @@ fn quick_add_popover_range() {
         let range = GcalRange::new(&start, &start.add_days(1).unwrap(), GcalRangeType::DateOnly).unwrap();
 
         popover.set_range(&range);
-        popover.set_range(&range.copy());
-        assert_eq!(notify.get(), 1);
-        assert_eq!(popover.range().unwrap().compare(&range), 0);
-        assert_eq!(popover.property::<Option<GcalRange>>("range").unwrap().compare(&range), 0);
+        assert!(popover.range().unwrap().compare(&range).is_eq());
 
         let title = popover.child().and_then(|child| child.first_child()).and_downcast::<gtk::Label>().unwrap();
         assert_eq!(title.label(), "New Event Today");

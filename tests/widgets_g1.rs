@@ -1,4 +1,4 @@
-// Widget tests for the first GUI batch: bidi, fading label, gizmo, overflow bin (and layout),
+// Widget tests for the first GUI batch: fading label, gizmo, overflow bin (and layout),
 // drop overlay, sync indicator, meeting row, calendar navigation button, event widget pool,
 // calendar list, stack label, calendar row and calendar combo row.
 //
@@ -11,13 +11,12 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{gsk, pango};
+use gtk::{gsk};
 
 use common::stub_calendar::GcalStubCalendar;
 use kiwi_calendar::core::calendar::{GcalCalendar, GcalCalendarExt};
 use kiwi_calendar::core::event::GcalEvent;
 use kiwi_calendar::gui::application::GcalApplication;
-use kiwi_calendar::gui::bidi::gcal_find_base_dir;
 use kiwi_calendar::gui::calendar_list::GcalCalendarList;
 use kiwi_calendar::gui::calendar_navigation_button::GcalCalendarNavigationButton;
 use kiwi_calendar::gui::common::calendar_combo_row::GcalCalendarComboRow;
@@ -74,29 +73,6 @@ const STUB_EVENT: &str = "BEGIN:VEVENT\n\
                           END:VEVENT\n";
 
 /*
- * gcal-bidi.c
- */
-
-#[test]
-fn bidi_base_dir() {
-    assert_eq!(gcal_find_base_dir(""), pango::Direction::Neutral);
-    assert_eq!(gcal_find_base_dir("Hello"), pango::Direction::Ltr);
-    assert_eq!(gcal_find_base_dir("שלום"), pango::Direction::Rtl);
-    assert_eq!(gcal_find_base_dir("مرحبا"), pango::Direction::Rtl);
-    assert_eq!(gcal_find_base_dir("123 !? -"), pango::Direction::Neutral);
-    // Leading neutral characters are skipped.
-    assert_eq!(gcal_find_base_dir("12:30 שלום"), pango::Direction::Rtl);
-    assert_eq!(gcal_find_base_dir("12:30 Hello שלום"), pango::Direction::Ltr);
-    // fribidi counts LRE/LRO and RLE/RLO as strong, the isolates as neutral.
-    assert_eq!(gcal_find_base_dir("\u{202B}abc"), pango::Direction::Rtl);
-    assert_eq!(gcal_find_base_dir("\u{202E}abc"), pango::Direction::Rtl);
-    assert_eq!(gcal_find_base_dir("\u{202A}שלום"), pango::Direction::Ltr);
-    assert_eq!(gcal_find_base_dir("\u{2067}abc"), pango::Direction::Ltr);
-    // C stops at a NUL.
-    assert_eq!(gcal_find_base_dir("1\0שלום"), pango::Direction::Neutral);
-}
-
-/*
  * gcal-fading-label.c
  */
 
@@ -108,15 +84,13 @@ fn snapshot_fading_label(label: &GcalFadingLabel) -> Option<gsk::RenderNode> {
 }
 
 #[gtk::test]
-fn fading_label_text_and_align() {
+fn fading_label_text() {
     init();
 
     let label = glib::Object::new::<GcalFadingLabel>();
     let text_notify = count_notify(&label, "text");
-    let align_notify = count_notify(&label, "align");
 
     assert_eq!(label.text(), None);
-    assert_eq!(label.align(), 0.0);
 
     label.set_text(Some("Hello"));
     label.set_text(Some("Hello"));
@@ -127,14 +101,6 @@ fn fading_label_text_and_align() {
     label.set_property("text", None::<&str>);
     assert_eq!(label.text(), None);
     assert_eq!(text_notify.get(), 2);
-
-    label.set_align(2.0);
-    assert_eq!(label.align(), 1.0);
-    label.set_align(1.0);
-    assert_eq!(align_notify.get(), 1);
-    label.set_property("align", 0.25f32);
-    assert_eq!(label.align(), 0.25);
-    assert_eq!(align_notify.get(), 2);
 
     let (min, nat, min_baseline, nat_baseline) = label.measure(gtk::Orientation::Horizontal, -1);
     assert_eq!((min, nat, min_baseline, nat_baseline), (0, 0, -1, -1));
@@ -160,7 +126,7 @@ fn fading_label_fade() {
     let node = snapshot_fading_label(&label).expect("text node");
     assert_ne!(node.node_type(), gsk::RenderNodeType::MaskNode);
 
-    // Overflows with align 0: a single fade on the right edge.
+    // Overflows: a single fade on the right edge.
     label.set_text(Some("A rather long summary that does not fit in forty pixels"));
     measure_and_allocate(&label, 40, 20);
     let node = snapshot_fading_label(&label).expect("text node");
@@ -169,14 +135,7 @@ fn fading_label_fade() {
     let gradient = mask.downcast_ref::<gsk::LinearGradientNode>().expect("one gradient");
     assert_eq!(gradient.start().x(), 40.0);
 
-    // Align 0.5: fades on both edges.
-    label.set_align(0.5);
-    let node = snapshot_fading_label(&label).unwrap();
-    let mask = node.downcast_ref::<gsk::MaskNode>().unwrap().mask();
-    assert_eq!(mask.downcast_ref::<gsk::ContainerNode>().expect("two gradients").n_children(), 2);
-
-    // RTL text flips the alignment: align 0 fades on the left edge.
-    label.set_align(0.0);
+    // RTL text fades on the left edge.
     label.set_text(Some("שלום עולם, זהו טקסט ארוך מאוד שאינו נכנס בארבעים פיקסלים"));
     measure_and_allocate(&label, 40, 20);
     let node = snapshot_fading_label(&label).unwrap();
@@ -279,15 +238,12 @@ fn overflow_bin_child() {
     init();
 
     let bin = GcalOverflowBin::new();
-    let child_notify = count_notify(&bin, "child");
     let label = gtk::Label::new(Some("Some text"));
 
     bin.set_child(Some(&label));
     bin.set_child(Some(&label));
-    assert_eq!(child_notify.get(), 1);
     assert_eq!(bin.child().as_ref(), Some(label.upcast_ref()));
     assert_eq!(label.parent().as_ref(), Some(bin.upcast_ref()));
-    assert_eq!(bin.property::<Option<gtk::Widget>>("child").as_ref(), Some(label.upcast_ref()));
 
     // compute_expand follows the children.
     assert!(!bin.compute_expand(gtk::Orientation::Horizontal));
@@ -297,7 +253,6 @@ fn overflow_bin_child() {
 
     bin.set_child(None::<&gtk::Widget>);
     assert!(label.parent().is_none());
-    assert_eq!(child_notify.get(), 2);
 
     // GtkBuildable: the last widget child wins.
     let builder = gtk::Builder::from_string(
@@ -463,12 +418,10 @@ fn join_button(row: &GcalMeetingRow) -> gtk::Button {
 fn meeting_row_template_and_signal() {
     init();
 
-    // GObject sets the construct-only "url" to NULL, so set_up_meeting() runs, as in C.
     let row = glib::Object::new::<GcalMeetingRow>();
     assert_eq!(row.css_name(), "meetingrow");
     assert!(!row.is_activatable());
     assert!(!row.is_selectable());
-    assert_eq!(row.property::<Option<String>>("url"), None);
 
     let urls = Rc::new(RefCell::new(Vec::new()));
     let u = urls.clone();
@@ -490,7 +443,6 @@ fn meeting_row_with_url() {
 
     let url = "https://meet.google.com/abc-defg-hij";
     let row = GcalMeetingRow::new(url);
-    assert_eq!(row.property::<Option<String>>("url").as_deref(), Some(url));
 
     let urls = Rc::new(RefCell::new(Vec::new()));
     let u = urls.clone();
@@ -671,7 +623,6 @@ fn stack_label() {
     init();
 
     let stack_label = GcalStackLabel::new();
-    let label_notify = count_notify(&stack_label, "label");
     assert_eq!(stack_label.accessible_role(), gtk::AccessibleRole::Label);
 
     let labels = gtk::StringList::new(&["Mon", "Wednesday", "Fri"]);
@@ -684,19 +635,17 @@ fn stack_label() {
     stack_label.set_label("Mon");
     stack_label.set_label("Mon");
     assert_eq!(stack_label.label(), "Mon");
-    assert_eq!(label_notify.get(), 1);
     assert_eq!(stack_label.measure(gtk::Orientation::Horizontal, -1).0, widest);
     let (min_h, _, _, _) = stack_label.measure(gtk::Orientation::Vertical, -1);
     assert!(min_h > 0);
 
     // Switching labels keeps the width; allocation fits every label.
     for text in ["Wednesday", "Fri", "Mon"] {
-        stack_label.set_property("label", text);
-        assert_eq!(stack_label.property::<String>("label"), text);
+        stack_label.set_label(text);
+        assert_eq!(stack_label.label(), text);
         assert_eq!(stack_label.measure(gtk::Orientation::Horizontal, -1).1, widest);
         measure_and_allocate(&stack_label, widest, min_h);
     }
-    assert_eq!(label_notify.get(), 4);
 
     let inner = stack_label.first_child().and_downcast::<gtk::Label>().unwrap();
     assert_eq!(inner.width(), widest);
@@ -729,11 +678,7 @@ fn stack_label_wider_than_computed() {
 fn calendar_row_template() {
     init();
 
-    // GObject sets the construct-only "calendar" to NULL, and set_calendar() emits the C
-    // critical for it. Everything else works without a calendar.
-    glib::log_set_always_fatal(glib::LogLevels::LEVEL_ERROR);
     let row = glib::Object::new::<GcalCalendarRow>();
-    glib::log_set_always_fatal(glib::LogLevels::LEVEL_CRITICAL);
     let header_box = row.child().and_downcast::<gtk::Box>().unwrap();
 
     assert_eq!(row.first_suffix_child(), None);
@@ -744,8 +689,6 @@ fn calendar_row_template() {
 
     row.add_header_class();
     assert!(header_box.has_css_class("header"));
-    row.remove_header_class();
-    assert!(!header_box.has_css_class("header"));
 
     // The title label follows AdwPreferencesRow:title.
     row.set_title("Personal");
@@ -787,18 +730,14 @@ fn calendar_combo_row_without_calendars() {
     init();
 
     let row = GcalCalendarComboRow::new();
-    let calendar_notify = count_notify(&row, "calendar");
 
     // No model: nothing selected, set_calendar() returns early.
     assert_eq!(row.calendar(), None);
     row.set_calendar(None);
-    assert_eq!(calendar_notify.get(), 0);
-    assert_eq!(row.property::<Option<GcalCalendar>>("calendar"), None);
 
-    // An empty model: nothing matched, so no notification.
+    // An empty model: nothing matches.
     row.set_model(Some(&gio::ListStore::new::<GcalCalendar>()));
-    row.set_property("calendar", None::<&GcalCalendar>);
-    assert_eq!(calendar_notify.get(), 0);
+    row.set_calendar(None);
     assert_eq!(row.calendar(), None);
 }
 
@@ -847,6 +786,49 @@ fn calendar_combo_row_rebinds_one_row() {
         factory.emit_by_name::<()>("bind", &[item]);
         assert_eq!(find_all::<GcalCalendarRow>(&item.child().unwrap()).len(), 1);
     }
+
+    window.destroy();
+}
+
+#[gtk::test]
+fn calendar_combo_row_marks_the_selected_calendar() {
+    init();
+
+    let model = gio::ListStore::new::<GcalCalendar>();
+    model.extend_from_slice(&[GcalStubCalendar::new().unwrap(), GcalStubCalendar::new().unwrap()]);
+
+    let row = GcalCalendarComboRow::new();
+    let factory = row.factory().and_downcast::<gtk::SignalListItemFactory>().unwrap();
+    let items = Rc::new(RefCell::new(Vec::new()));
+    let i = items.clone();
+    factory.connect_bind(move |_, item| i.borrow_mut().push(item.downcast_ref::<gtk::ListItem>().unwrap().clone()));
+
+    row.set_model(Some(&model));
+    let listbox = gtk::ListBox::new();
+    listbox.append(&row);
+    let window = gtk::Window::new();
+    window.set_child(Some(&listbox));
+    window.present();
+
+    let popover = find_all::<gtk::Popover>(&row).into_iter().find(|popover| !find_all::<gtk::ListView>(popover).is_empty());
+    let popover = popover.expect("the popup with the list of calendars");
+    popover.popup();
+    let marks = || {
+        let bound = items.borrow();
+        let mut marks: Vec<(u32, f64)> = bound
+            .iter()
+            .filter(|item| item.item().is_some() && item.child().is_some_and(|child| child.is_ancestor(&popover)))
+            .map(|item| (item.position(), item.child().and_then(|child| child.last_child()).unwrap().opacity()))
+            .collect();
+        marks.sort_by_key(|(position, _)| *position);
+        marks.dedup();
+        marks
+    };
+    assert!(iterate_until(|| marks().len() == 2));
+    assert_eq!(marks(), [(0, 1.0), (1, 0.0)]);
+    row.set_selected(1);
+    assert_eq!(marks(), [(0, 0.0), (1, 1.0)]);
+    popover.popdown();
 
     window.destroy();
 }

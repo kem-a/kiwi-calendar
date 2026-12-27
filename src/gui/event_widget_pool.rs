@@ -43,8 +43,7 @@ const G_LOG_DOMAIN: &str = "GcalEventWidgetPool";
 
 const N_PREALLOCATED_EVENT_WIDGETS: usize = 600;
 
-/// `GCAL_IS_MAIN_THREAD ()`: `gcal_is_main_thread()` is false under `cargo test`, so the
-/// asserts check for GTK's thread instead.
+/// GTK's thread, not the process main thread: tests run off it.
 fn is_main_thread() -> bool {
     gtk::is_initialized_main_thread()
 }

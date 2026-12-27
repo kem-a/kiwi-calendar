@@ -19,11 +19,6 @@ calendar-view box.header label {
   opacity: var(--dim-opacity);
 }
 
-calendar-view.current,
-weekgrid.current {
-  background-color: rgb(from var(--accent-bg-color) r g b / 30%);
-}
-
 calendar-view:selected {
   color: var(--accent-color);
   font-weight: bold;
@@ -218,13 +213,6 @@ datechooser button.day.other-month:hover:not(:backdrop) dot {
   background-color: var(--insensitive-fg-color);
 }
 
-label.month-name {
-  font-size: 16pt;
-  font-weight: bold;
-  color: var(--accent-color);
-  padding: 12px;
-}
-
 /* Week View CSS */
 
 weekhourbar > label {
@@ -241,10 +229,6 @@ weekgrid > widget.now-strip {
   background-color: rgb(from var(--accent-bg-color) r g b / 80%);
   margin: 0 0 0 1px;
   min-height: 2px;
-}
-
-weekgrid.dnd, .week-header.dnd {
-  background-color: rgb(from var(--accent-bg-color) r g b / 25%);
 }
 
 weekheader > selection,

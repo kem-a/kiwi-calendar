@@ -338,20 +338,20 @@ fn notes_row_text_and_editable() {
     // GTK's default until the first update, as in C
     assert!(text_view.is_cursor_visible());
 
-    // The buffer's "notify::text" and set_text() itself both notify, as in C.
+    // The buffer's "notify::text" and set_text() itself both notify; GObject merges them.
     row.set_text("First line\nSecond line");
     assert_eq!(row.text(), "First line\nSecond line");
     assert_eq!(row.property::<String>("text"), "First line\nSecond line");
-    assert_eq!(text_notify.get(), 2);
+    assert_eq!(text_notify.get(), 1);
     assert!(text_view.is_cursor_visible());
 
     // Same text: nothing happens
     row.set_text("First line\nSecond line");
-    assert_eq!(text_notify.get(), 2);
+    assert_eq!(text_notify.get(), 1);
 
     // Typing notifies once, through the buffer
     text_view.buffer().insert_at_cursor("!");
-    assert_eq!(text_notify.get(), 3);
+    assert_eq!(text_notify.get(), 2);
     assert_eq!(row.text(), "First line\nSecond line!");
 
     // Editable is bound to the text view
@@ -371,11 +371,6 @@ fn notes_row_text_and_editable() {
     assert!(!text_view.is_cursor_visible());
     row.set_editable(true);
     assert!(text_view.is_cursor_visible());
-
-    // NULL becomes the empty text (C hands NULL to gtk_text_buffer_set_text())
-    row.set_text("x");
-    row.set_property("text", None::<&str>);
-    assert_eq!(row.text(), "");
 
     // The titles follow the row title
     row.set_title("Notes");
@@ -742,13 +737,12 @@ fn notes_section_round_trip() {
     assert_eq!(section.dialog().as_ref(), Some(dialog.upcast_ref::<gtk::Widget>()));
 
     let event = create_event(TIMED_EVENT);
-    let description_notify = count_notify(&event, "description");
     dialog.set_event(Some(&event));
     assert_eq!(section.event().as_ref(), Some(&event));
 
     // Loading the event does not write back
     assert_eq!(notes_row.text(), "First line\nSecond line");
-    assert_eq!(description_notify.get(), 0);
+    assert_eq!(event.description(), "First line\nSecond line");
 
     // Editing writes the description
     notes_row.set_text("New notes");

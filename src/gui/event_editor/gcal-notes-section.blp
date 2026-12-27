@@ -8,6 +8,5 @@ template $GcalNotesSection: $GcalEventEditorSection {
   $GcalNotesRow notes_row {
     title: _("Notes");
     editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
-    notify::text => $on_notes_row_text_changed_cb(template);
   }
 }

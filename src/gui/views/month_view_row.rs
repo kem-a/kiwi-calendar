@@ -36,8 +36,6 @@ use crate::gui::views::month_cell::GcalMonthCell;
 use crate::utils::date_time_utils::gcal_date_time_compare_date;
 use crate::utils::utils::{gcal_util_filter_children_by_uid_and_modtype, GCAL_N_WEEKDAYS};
 
-const G_LOG_DOMAIN: &str = "GcalMonthViewRow";
-
 const SEPARATOR_OFFSET: i32 = -1;
 const EVENT_VERTICAL_GAP: i32 = 2;
 
@@ -712,43 +710,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalMonthViewRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // Whether the row should negate the compensated pixel when allocating overflow.
-                    //
-                    // This property should only be set to TRUE if the height of GcalMonthView
-                    // is not divisible by the amount of visible rows, and this row's height is being
-                    // allocated an additional pixel.
-                    glib::ParamSpecBoolean::builder("ceiled-height").explicit_notify().build(),
-                    glib::ParamSpecBoxed::builder::<GcalRange>("range").explicit_notify().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "ceiled-height" => self.obj().ceiled_height().to_value(),
-                "range" => self.range.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "ceiled-height" => self.obj().set_ceiled_height(value.get().expect("a boolean")),
-                "range" => match value.get::<Option<GcalRange>>().expect("a GcalRange") {
-                    Some(range) => self.obj().set_range(&range),
-                    None => glib::g_critical!(
-                        G_LOG_DOMAIN,
-                        "gcal_month_view_row_set_range: assertion 'range != NULL' failed"
-                    ),
-                },
-                _ => unreachable!(),
-            }
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
@@ -1035,7 +996,7 @@ impl GcalMonthViewRow {
     pub fn set_range(&self, range: &GcalRange) {
         let imp = self.imp();
 
-        if imp.range.borrow().as_ref().is_some_and(|current| current.compare(range) == 0) {
+        if imp.range.borrow().as_ref().is_some_and(|current| current.compare(range).is_eq()) {
             return;
         }
 
@@ -1050,8 +1011,6 @@ impl GcalMonthViewRow {
         let filter = imp.events().filter().expect("a custom filter");
         assert!(filter.is::<gtk::CustomFilter>());
         filter.changed(gtk::FilterChange::Different);
-
-        self.notify("range");
     }
 
     pub fn set_model(&self, model: Option<&gio::ListModel>) {
@@ -1153,8 +1112,6 @@ impl GcalMonthViewRow {
         }
 
         imp.ceiled_height.set(ceiled_height);
-
-        self.notify("ceiled-height");
     }
 
     pub fn connect_event_activated<F: Fn(&Self, &GcalEventWidget) + 'static>(&self, f: F) -> glib::SignalHandlerId {

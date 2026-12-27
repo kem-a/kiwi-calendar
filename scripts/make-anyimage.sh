@@ -99,6 +99,39 @@ if ! pkg-config --exists libadwaita-1; then
     pacman -S --noconfirm gtk4
 fi
 
+# ── Rebuild libedataserverui4 without WebKitGTK ──────────────────────
+# Arch builds it with an embedded OAuth2 sign-in page, which pulls in about
+# 190 MB of WebKitGTK, GStreamer and codecs. Without it EDS signs in through
+# the system browser. Same version and compiler flags as the Arch package.
+echo "Rebuilding libedataserverui4 without WebKitGTK..."
+echo "---------------------------------------------------------------"
+pacman -S --noconfirm --needed cmake ninja gperf glib2-devel
+EDS_VERSION=$(pacman -Q evolution-data-server | sed 's/^[^ ]* \([0-9]*:\)\{0,1\}\([0-9.]*\)-.*/\2/')
+EDS_URL="https://download.gnome.org/sources/evolution-data-server/${EDS_VERSION%.*}"
+EDS_SRC="evolution-data-server-$EDS_VERSION"
+EDS_LIB=libedataserverui4-1.0.so.0.0.0
+(
+    mkdir -p /tmp/eds
+    cd /tmp/eds
+    wget --retry-connrefused --tries=30 "$EDS_URL/$EDS_SRC.tar.xz" "$EDS_URL/$EDS_SRC.sha256sum"
+    grep " $EDS_SRC.tar.xz\$" "$EDS_SRC.sha256sum" | sha256sum -c -
+    tar xf "$EDS_SRC.tar.xz"
+    bash -c '. /etc/makepkg.conf && export CFLAGS CXXFLAGS LDFLAGS && exec "$@"' -- \
+        cmake -S "$EDS_SRC" -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr \
+        -DLIBEXEC_INSTALL_DIR=/usr/lib -DSYSCONF_INSTALL_DIR=/etc \
+        -DENABLE_OAUTH2_WEBKITGTK4=OFF -DENABLE_GTK=OFF -DENABLE_GOA=OFF \
+        -DENABLE_CANBERRA=OFF -DENABLE_WEATHER=OFF -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF \
+        -DWITH_LIBDB=OFF -DWITH_OPENLDAP=OFF -DWITH_KRB5=OFF -DWITH_PHONENUMBER=OFF
+    ninja -C build edataserverui4
+)
+EDS_BUILT=$(find /tmp/eds/build -name "$EDS_LIB" -type f)
+if readelf -d "$EDS_BUILT" | grep -q webkit; then
+    echo "Error: the rebuilt $EDS_LIB still needs WebKitGTK."
+    exit 1
+fi
+install -m755 "$EDS_BUILT" "/usr/lib/$EDS_LIB"
+
 # ── Build and install kiwi-calendar ──────────────────────────────────
 echo "Building kiwi-calendar..."
 echo "---------------------------------------------------------------"

@@ -16,9 +16,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use std::cell::OnceCell;
-use std::sync::OnceLock;
 
-use glib::prelude::*;
 use glib::subclass::prelude::*;
 
 mod imp {
@@ -37,33 +35,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalEventOrganizer {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The display (common name) of the organizer.
-                    glib::ParamSpecString::builder("name").read_only().build(),
-                    // This corresponds with the "value" from the ECalComponentOrganizer.
-                    // This is the email address or, more generally, the URI of the organizer.
-                    glib::ParamSpecString::builder("uri").read_only().build(),
-                    // The mailto of the user acting on behalf of self.
-                    glib::ParamSpecString::builder("sent-by").read_only().build(),
-                    // The language (used for text) of the organizer.
-                    glib::ParamSpecString::builder("language").read_only().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-            match pspec.name() {
-                "name" => obj.name().to_value(),
-                "uri" => obj.uri().to_value(),
-                "sent-by" => obj.sent_by().to_value(),
-                "language" => obj.language().to_value(),
-                _ => unreachable!(),
-            }
-        }
     }
 }
 

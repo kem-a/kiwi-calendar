@@ -153,11 +153,11 @@ mod imp {
 
         // These fields are "cells" rather than minutes. Each cell
         // correspond to 30 minutes.
-        pub(super) selection_start: Cell<i32>,
-        pub(super) selection_end: Cell<i32>,
+        /// Where the selection was started and where it is now.
+        pub(super) selection: Cell<Option<(i32, i32)>>,
         pub(super) selection_widget: RefCell<Option<gtk::Widget>>,
 
-        pub(super) dnd_cell: Cell<i32>,
+        pub(super) dnd_cell: Cell<Option<i32>>,
         pub(super) dnd_widget: RefCell<Option<gtk::Widget>>,
         pub(super) dnd_event_minutes: Cell<i32>,
     }
@@ -192,14 +192,11 @@ mod imp {
 
             self.active_date.replace(Some(glib::DateTime::now_local().expect("the current time is a valid date")));
 
-            self.selection_start.set(-1);
-            self.selection_end.set(-1);
             let selection_widget = gcal_create_selection_widget();
             selection_widget.set_visible(false);
             selection_widget.set_parent(&*obj);
             self.selection_widget.replace(Some(selection_widget));
 
-            self.dnd_cell.set(-1);
             let dnd_widget = gcal_create_drop_target_widget();
             dnd_widget.set_visible(false);
             dnd_widget.set_parent(&*obj);
@@ -368,17 +365,10 @@ mod imp {
 
             // Selection
             let selection_widget = self.selection_widget();
-            if selection_widget.should_layout() {
-                debug_assert!(self.selection_start.get() != -1);
-                debug_assert!(self.selection_end.get() != -1);
-
-                let mut start = self.selection_start.get();
-                let mut end = self.selection_end.get();
-
-                // Swap cells if needed
-                if start > end {
-                    std::mem::swap(&mut start, &mut end);
-                }
+            if selection_widget.should_layout()
+                && let Some((cell1, cell2)) = self.selection.get()
+            {
+                let (start, end) = (cell1.min(cell2), cell1.max(cell2));
 
                 let column = (start as f64 * 30.0 / GCAL_MINUTES_PER_DAY as f64).floor() as i32;
 
@@ -398,13 +388,13 @@ mod imp {
             }
 
             let dnd_widget = self.dnd_widget();
-            if dnd_widget.should_layout() {
-                debug_assert!(self.dnd_cell.get() != -1);
-
+            if dnd_widget.should_layout()
+                && let Some(dnd_cell) = self.dnd_cell.get()
+            {
                 let cell_height = minutes_height * 30.0;
                 let event_height = minutes_height * self.dnd_event_minutes.get() as f64;
-                let column = self.dnd_cell.get() / (GCAL_MINUTES_PER_DAY / 30);
-                let row = self.dnd_cell.get() - column * 48;
+                let column = dnd_cell / (GCAL_MINUTES_PER_DAY / 30);
+                let row = dnd_cell - column * 48;
 
                 dnd_widget.size_allocate(
                     &gtk::Allocation::new(
@@ -473,9 +463,9 @@ mod imp {
             let today_column = self.today_column();
             let now_strip = self.now_strip();
 
-            now_strip.set_child_visible(today_column != -1);
+            now_strip.set_child_visible(today_column.is_some());
 
-            if today_column != -1 {
+            if let Some(today_column) = today_column {
                 let now = glib::DateTime::now_local().expect("the current time is a valid date");
                 let minutes_from_midnight = now.hour() * 60 + now.minute();
 
@@ -678,7 +668,7 @@ mod imp {
         }
 
         #[inline]
-        fn today_column(&self) -> i32 {
+        fn today_column(&self) -> Option<i32> {
             let today = glib::DateTime::now_local().expect("the current time is a valid date");
             let week_start = gcal_date_time_get_start_of_week(&self.active_date());
 
@@ -742,8 +732,8 @@ mod imp {
             let mut minute = (y / minute_height) as i32;
             minute -= minute % 30;
 
-            self.selection_start.set((column * GCAL_MINUTES_PER_DAY + minute) / 30);
-            self.selection_end.set(self.selection_start.get());
+            let cell = (column * GCAL_MINUTES_PER_DAY + minute) / 30;
+            self.selection.set(Some((cell, cell)));
 
             self.selection_widget().set_visible(true);
 
@@ -755,36 +745,38 @@ mod imp {
         }
 
         fn on_motion_controller_motion_cb(&self, y: f64) {
+            let Some((start, _)) = self.selection.get() else {
+                return;
+            };
             let obj = self.obj();
 
             let minute_height = obj.height() as f64 / GCAL_MINUTES_PER_DAY as f64;
-            let column = self.selection_start.get() * 30 / GCAL_MINUTES_PER_DAY;
+            let column = start * 30 / GCAL_MINUTES_PER_DAY;
             let mut minute = (y / minute_height) as i32;
             minute -= minute % 30;
 
-            self.selection_end.set((column * GCAL_MINUTES_PER_DAY + minute) / 30);
+            self.selection.set(Some((start, (column * GCAL_MINUTES_PER_DAY + minute) / 30)));
 
             obj.queue_allocate();
         }
 
         fn on_click_gesture_released_cb(&self, y: f64) {
+            let Some((start, _)) = self.selection.get() else {
+                return;
+            };
             let obj = self.obj();
 
             let ltr = obj.direction() != gtk::TextDirection::Rtl;
 
             let minute_height = obj.height() as f64 / GCAL_MINUTES_PER_DAY as f64;
-            let column = self.selection_start.get() * 30 / GCAL_MINUTES_PER_DAY;
+            let column = start * 30 / GCAL_MINUTES_PER_DAY;
             let mut minute = (y / minute_height) as i32;
             minute -= minute % 30;
 
-            self.selection_end.set((column * GCAL_MINUTES_PER_DAY + minute) / 30);
+            let end = (column * GCAL_MINUTES_PER_DAY + minute) / 30;
+            self.selection.set(Some((start, end)));
 
-            let mut start_cell = self.selection_start.get();
-            let mut end_cell = self.selection_end.get();
-
-            if start_cell > end_cell {
-                std::mem::swap(&mut start_cell, &mut end_cell);
-            }
+            let (start_cell, end_cell) = (start.min(end), start.max(end));
 
             obj.queue_allocate();
 
@@ -863,19 +855,19 @@ mod imp {
         }
 
         fn on_drop_target_enter_cb(&self, x: f64, y: f64) -> gdk::DragAction {
-            self.dnd_cell.set(self.dnd_cell(x, y));
+            self.dnd_cell.set(Some(self.dnd_cell(x, y)));
             self.dnd_widget().set_visible(true);
 
             gdk::DragAction::COPY
         }
 
         fn on_drop_target_leave_cb(&self) {
-            self.dnd_cell.set(-1);
+            self.dnd_cell.set(None);
             self.dnd_widget().set_visible(false);
         }
 
         fn on_drop_target_motion_cb(&self, drop_target: &gtk::DropTarget, x: f64, y: f64) -> gdk::DragAction {
-            self.dnd_cell.set(self.dnd_cell(x, y));
+            self.dnd_cell.set(Some(self.dnd_cell(x, y)));
 
             // Before the value is loaded, C reads NULL dates and ends up with 0 minutes
             let event_minutes = drop_target
@@ -932,8 +924,7 @@ impl GcalWeekGrid {
     pub fn clear_marks(&self) {
         let imp = self.imp();
 
-        imp.selection_start.set(-1);
-        imp.selection_end.set(-1);
+        imp.selection.set(None);
         if let Some(selection_widget) = imp.selection_widget.borrow().as_ref() {
             selection_widget.set_visible(false);
         }

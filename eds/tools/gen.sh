@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates eds/src/ffi.rs and eds/src/auto.rs from the system GIR files,
-# limited to the symbols listed in symbols.txt (plus the types they need).
+# limited to the functions and constants listed in symbols.txt (plus the types they need).
 # Usage (inside the toolbox): bash gen.sh /usr/share/gir-1.0 <eds crate dir>
 # Needs xsltproc (gen.xsl flattens the GIR files into records) and gawk.
 set -euo pipefail
@@ -454,6 +454,8 @@ END {
         cid = nk[i]
         if (!(cid in sigs)) continue
         c = needed[cid]; owner = c_owner[c]
+        # glib's boxed wrapper already copies and frees
+        if ((owner in safe_boxed) && (c_name[c] == "copy" || c_name[c] == "free")) continue
         name = ident(c_name[c])
         if (name in RENAME) name = name "_"
         throws = c_throws[c] == "1"
@@ -531,7 +533,7 @@ END {
     auto_add("")
     for (i = 1; i <= nconsts; i++) {
         ct = k_ctype[i]
-        if (ct == "" || tolower(ct) !~ /^(e_|i_cal|gclue)/) continue
+        if (!(ct in symbols) || tolower(ct) !~ /^(e_|i_cal|gclue)/) continue
         if (k_tname[i] == "utf8")
             auto_add("pub const " ct ": &str = \"" replace_all(replace_all(k_val[i], "\\", "\\\\"), "\"", "\\\"") "\";")
         else if (k_tname[i] == "gint" || k_tname[i] == "guint" || k_tname[i] == "gint32" || k_tname[i] == "gint64")

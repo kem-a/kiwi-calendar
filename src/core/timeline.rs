@@ -27,7 +27,6 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use eds::prelude::*;
 use gtk::prelude::*;
@@ -166,7 +165,7 @@ fn next_ranges(
         subscriber_range.union(&new_range).expect("the union of valid ranges is valid")
     });
 
-    if range.is_some_and(|range| range.compare(&new_range) == 0) {
+    if range.is_some_and(|range| range.compare(&new_range).is_eq()) {
         return unchanged();
     }
 
@@ -206,6 +205,8 @@ fn subscriber_filter_change(new_range: &GcalRange, old_range: &GcalRange) -> Opt
 mod imp {
     use super::*;
 
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::GcalTimeline)]
     pub struct GcalTimeline {
         pub(super) augmentation_factor: Cell<f64>,
 
@@ -216,7 +217,11 @@ mod imp {
         pub(super) filter: RefCell<Option<String>>,
 
         pub(super) calendars: RefCell<HashMap<GcalCalendar, GcalCalendarMonitor>>,
+        // Whether all calendars in this timeline are completed
+        #[property(get, explicit_notify)]
         pub(super) complete: Cell<bool>,
+        // Whether to expand recurrences into multiple instances
+        #[property(get, set, construct_only, default = true)]
         pub(super) expand_recurrences: Cell<bool>,
 
         pub(super) calendar_monitors: gio::ListStore,
@@ -253,52 +258,8 @@ mod imp {
         type ParentType = glib::Object;
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalTimeline {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // Whether all calendars in this timeline are completed.
-                    glib::ParamSpecBoolean::builder("complete")
-                        .nick("Complete")
-                        .blurb("Complete")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    // Whether to expand recurrences into multiple instances.
-                    glib::ParamSpecBoolean::builder("expand-recurrences")
-                        .nick("Expand recurrences")
-                        .blurb("Expand recurrences")
-                        .default_value(true)
-                        .construct_only()
-                        .build(),
-                    // The search filter.
-                    glib::ParamSpecString::builder("filter")
-                        .nick("Filter")
-                        .blurb("Filter")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "complete" => self.complete.get().to_value(),
-                "expand-recurrences" => self.expand_recurrences.get().to_value(),
-                "filter" => self.filter.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "expand-recurrences" => self.expand_recurrences.set(value.get().unwrap()),
-                "filter" => self.obj().set_filter(value.get::<Option<String>>().unwrap().as_deref()),
-                _ => unreachable!(),
-            }
-        }
-
         fn dispose(&self) {
             if let Some(update_range_idle) = self.update_range_idle.take() {
                 update_range_idle.abort();
@@ -357,7 +318,7 @@ mod imp {
                 .borrow()
                 .iter()
                 .filter(|(calendar, _)| calendar.visible())
-                .all(|(_, calendar_monitor)| calendar_monitor.is_complete());
+                .all(|(_, calendar_monitor)| calendar_monitor.complete());
 
             if was_complete != is_complete {
                 self.complete.set(is_complete);
@@ -581,14 +542,6 @@ impl GcalTimeline {
 
         imp.update_calendar_monitor_filters();
     }
-
-    pub fn is_complete(&self) -> bool {
-        self.imp().complete.get()
-    }
-
-    pub fn expand_recurrences(&self) -> bool {
-        self.imp().expand_recurrences.get()
-    }
 }
 
 #[cfg(test)]
@@ -735,7 +688,7 @@ mod tests {
             .with_thread_default(|| {
                 let timeline = GcalTimeline::new_augmented(2.0);
                 assert!(timeline.expand_recurrences());
-                assert!(!timeline.is_complete());
+                assert!(!timeline.complete());
 
                 let a = FakeSubscriber::new(&range("2024-01-10T00:00:00Z", "2024-01-11T00:00:00Z"));
                 timeline.add_subscriber(&a);
@@ -805,7 +758,7 @@ mod tests {
                 let monitor = timeline.imp().calendars.borrow().get(&calendar).cloned().unwrap();
                 assert_eq!(monitor.expand_recurrences(), timeline.expand_recurrences());
                 // Visible calendars count until their monitor completes
-                assert_eq!(timeline.is_complete(), !calendar.visible());
+                assert_eq!(timeline.complete(), !calendar.visible());
                 drop(monitor);
 
                 timeline.set_filter(Some("(contains? \"summary\" \"kiwi\")"));
@@ -814,7 +767,7 @@ mod tests {
 
                 timeline.remove_calendar(&calendar);
                 assert_eq!(timeline.imp().calendar_monitors.n_items(), 0);
-                assert!(timeline.is_complete());
+                assert!(timeline.complete());
 
                 timeline.add_calendar(&calendar);
                 let monitor = timeline.imp().calendars.borrow().get(&calendar).unwrap().downgrade();
@@ -837,8 +790,7 @@ mod tests {
         assert_eq!(timeline.filter(), None);
         timeline.set_filter(Some("(contains? \"summary\" \"kiwi\")"));
         assert_eq!(timeline.filter().as_deref(), Some("(contains? \"summary\" \"kiwi\")"));
-        assert_eq!(timeline.property::<Option<String>>("filter").as_deref(), Some("(contains? \"summary\" \"kiwi\")"));
-        timeline.set_property("filter", None::<&str>);
+        timeline.set_filter(None);
         assert_eq!(timeline.filter(), None);
 
         let timeline: GcalTimeline = glib::Object::builder().property("expand-recurrences", false).build();

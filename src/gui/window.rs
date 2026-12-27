@@ -31,7 +31,6 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -71,7 +70,8 @@ use crate::utils::utils::{
 
 const G_LOG_DOMAIN: &str = "GcalWindow";
 
-const N_VIEWS: i32 = GcalWindowView::NViews as i32;
+/// In the order of their values.
+const VIEWS: [GcalWindowView; 3] = [GcalWindowView::Month, GcalWindowView::Week, GcalWindowView::Agenda];
 
 /// The pending removal: the toast and its "event" and "modifier" data.
 struct DeleteEventToast {
@@ -89,8 +89,9 @@ struct FileFilterResult {
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-window.ui")]
+    #[properties(wrapper_type = super::GcalWindow)]
     pub struct GcalWindow {
         /* upper level widgets */
         #[template_child]
@@ -117,10 +118,6 @@ mod imp {
         pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
 
         /* header_bar widgets */
-        #[template_child]
-        pub(super) calendars_list: TemplateChild<GcalCalendarList>,
-        #[template_child]
-        pub(super) menu_button: TemplateChild<gtk::MenuButton>,
 
         #[template_child]
         pub(super) event_editor: TemplateChild<GcalEventEditorDialog>,
@@ -136,11 +133,14 @@ mod imp {
 
         pub(super) subscribed: Cell<bool>,
 
+        #[property(get, set = Self::set_active_view, builder(GcalWindowView::Month))]
         pub(super) active_view: Cell<GcalWindowView>,
 
+        #[property(get, set = Self::set_active_date, explicit_notify, nullable)]
         pub(super) active_date: RefCell<Option<glib::DateTime>>,
 
         /* states */
+        #[property(get, set = Self::set_new_event_mode, explicit_notify)]
         pub(super) new_event_mode: Cell<bool>,
 
         // Shared with the toast's "dismissed" handler, which C connects without a reference
@@ -244,17 +244,6 @@ mod imp {
             })
         }
 
-        // Bound as in C, though the blueprint does not use it
-        #[template_callback(function)]
-        fn content_title(active_view: GcalWindowView) -> String {
-            match active_view {
-                GcalWindowView::Week => gettext("Week"),
-                GcalWindowView::Month => gettext("Month"),
-                GcalWindowView::Agenda => gettext("Agenda"),
-                _ => gettext("Calendar"),
-            }
-        }
-
         // Hides the sidebar on collapse and shows it again on uncollapse, animated. Until
         // constructed() pins it, the unpinned sidebar does this itself without animation.
         #[template_callback]
@@ -273,24 +262,16 @@ mod imp {
         #[template_callback]
         fn on_breakpoint_changed(_object: &glib::Object, _pspec: &glib::ParamSpec, window: &super::GcalWindow) {
             let imp = window.imp();
-            let active_view = imp.active_view.get() as i32;
-            let mut view = active_view;
+            let active_view = imp.active_view.get();
 
-            while !imp.views_stack.page(&imp.view(window_view(view))).is_visible() {
-                view -= 1;
+            // The active view, or else the closest visible one before it, wrapping around
+            let view = (0..VIEWS.len())
+                .map(|i| VIEWS[(active_view as usize + VIEWS.len() - i) % VIEWS.len()])
+                .find(|view| imp.views_stack.page(&imp.view(*view)).is_visible());
 
-                if view < 0 {
-                    view += N_VIEWS;
-                }
-
-                if view == active_view {
-                    return;
-                }
-            }
-
-            if active_view != view {
-                let view = window_view(view);
-
+            if let Some(view) = view
+                && view != active_view
+            {
                 imp.active_view.set(view);
                 imp.views_stack.set_visible_child(&imp.view(view));
                 window.notify("active-view");
@@ -316,7 +297,7 @@ mod imp {
             let eklass = glib::EnumClass::new::<GcalWindowView>();
             let eval = eklass.value_by_nick(&name).expect("a GcalWindowView nick");
 
-            let view_type = window_view(eval.value());
+            let view_type = VIEWS[eval.value() as usize];
 
             imp.active_view.set(view_type);
             imp.update_today_action_enabled();
@@ -329,20 +310,6 @@ mod imp {
         #[template_callback]
         fn close_new_event_widget(_popover: &gtk::Popover, window: &super::GcalWindow) {
             window.imp().set_new_event_mode(false);
-        }
-
-        #[template_callback]
-        fn create_event_detailed_cb(_view: &GcalView, range: GcalRange, window: &super::GcalWindow) {
-            let context = gcal_default_application().context();
-
-            let manager = context.manager();
-            let range_start = range.start();
-            let range_end = range.end();
-            let comp = gcal_util_build_component_from_details("", &range_start, Some(&range_end));
-            let default_calendar = manager.default_calendar();
-            let event = GcalEvent::new(default_calendar.as_ref(), &comp).expect("a component with a start date");
-
-            window.imp().event_editor.present_event(window, &event, true);
         }
 
         #[template_callback]
@@ -391,16 +358,14 @@ mod imp {
 
         /* Edit dialog related */
 
-        // C passes the mod type as a plain int
         #[template_callback]
         fn on_event_editor_dialog_remove_event_cb(
             _edit_dialog: &GcalEventEditorDialog,
             event: &GcalEvent,
-            modifier: i32,
+            modifier: GcalRecurrenceModType,
             window: &super::GcalWindow,
         ) {
             let imp = window.imp();
-            let modifier = GcalRecurrenceModType::try_from(modifier).unwrap_or_default();
 
             // Dismissing runs on_toast_dismissed_cb(), which removes the previous event
             let previous_toast = imp.delete_event_toast.borrow().as_ref().map(|pending| pending.toast.clone());
@@ -510,21 +475,12 @@ mod imp {
                 GcalWindowView::Week => self.week_view.get().upcast(),
                 GcalWindowView::Month => self.month_view.get().upcast(),
                 GcalWindowView::Agenda => self.agenda_view.get().upcast(),
-                GcalWindowView::NViews => unreachable!("GCAL_WINDOW_VIEW_N_VIEWS is not a view"),
             }
         }
 
         fn update_today_action_enabled(&self) {
-            let now = now_local();
-
-            let enabled = match self.active_view.get() {
-                GcalWindowView::Week | GcalWindowView::Month | GcalWindowView::Agenda => {
-                    let active_date = self.active_date.borrow().clone().expect("an active date");
-
-                    active_date.ymd() != now.ymd()
-                }
-                _ => true,
-            };
+            let active_date = self.active_date.borrow().clone().expect("an active date");
+            let enabled = active_date.ymd() != now_local().ymd();
 
             let action = self
                 .obj()
@@ -654,16 +610,13 @@ mod imp {
             let obj = self.obj();
             let active_view = self.active_view.get() as i32;
 
-            let mut view = param.and_then(|param| param.get::<i32>()).expect("an int32 parameter");
-
             // -1 means next view, -2 means previous view
-            if view == -1 {
-                view = active_view + 1;
-            } else if view == -2 {
-                view = active_view - 1;
-            }
-
-            let view = window_view(view.clamp(0, N_VIEWS - 1));
+            let view = match param.and_then(|param| param.get::<i32>()).expect("an int32 parameter") {
+                -1 => active_view + 1,
+                -2 => active_view - 1,
+                view => view,
+            };
+            let view = VIEWS[view.clamp(0, VIEWS.len() as i32 - 1) as usize];
 
             if self.views_stack.page(&self.view(view)).is_visible() {
                 self.active_view.set(view);
@@ -718,8 +671,8 @@ mod imp {
         }
 
         fn on_week_start_day_changed_cb(&self) {
-            for i in 0..N_VIEWS {
-                self.view(window_view(i)).first_weekday_changed();
+            for view in VIEWS {
+                self.view(view).first_weekday_changed();
             }
         }
 
@@ -812,61 +765,21 @@ mod imp {
 
             glib::ControlFlow::Break
         }
+
+        fn set_active_view(&self, active_view: GcalWindowView) {
+            self.active_view.set(active_view);
+            self.views_stack.set_visible_child(&self.view(active_view));
+        }
+
+        fn set_active_date(&self, date: Option<glib::DateTime>) {
+            if let Some(date) = date {
+                self.update_active_date(&date);
+            }
+        }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalWindow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("active-date").explicit_notify().build(),
-                    glib::ParamSpecEnum::builder_with_default("active-view", GcalWindowView::Month)
-                        .nick("Active View")
-                        .blurb("The active view, eg: month, week, etc.")
-                        .build(),
-                    glib::ParamSpecBoolean::builder("new-event-mode")
-                        .nick("New Event mode")
-                        .blurb("Whether the window is in new-event-mode or not")
-                        .default_value(false)
-                        .build(),
-                ]
-            })
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "active-view" => {
-                    let active_view = value.get::<GcalWindowView>().expect("a GcalWindowView");
-
-                    // C indexes its views with it; there is no view for N_VIEWS
-                    if active_view == GcalWindowView::NViews {
-                        return;
-                    }
-
-                    self.active_view.set(active_view);
-                    self.views_stack.set_visible_child(&self.view(active_view));
-                }
-                "active-date" => {
-                    if let Some(date) = value.get::<Option<glib::DateTime>>().expect("a GDateTime") {
-                        self.update_active_date(&date);
-                    }
-                }
-                "new-event-mode" => {
-                    self.set_new_event_mode(value.get::<bool>().expect("a boolean"));
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "active-date" => self.active_date.borrow().to_value(),
-                "active-view" => self.active_view.get().to_value(),
-                "new-event-mode" => self.new_event_mode.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -1085,16 +998,6 @@ fn now_local() -> glib::DateTime {
 /// The default timeline, from the default application's manager.
 fn timeline() -> GcalTimeline {
     gcal_default_application().context().manager().timeline()
-}
-
-/// A `GcalWindowView` from its integer value.
-fn window_view(value: i32) -> GcalWindowView {
-    match value {
-        0 => GcalWindowView::Month,
-        1 => GcalWindowView::Week,
-        2 => GcalWindowView::Agenda,
-        _ => GcalWindowView::NViews,
-    }
 }
 
 /// `gcal_view_get_time_direction()`, which returns VERTICAL (with a critical) for a non-view.

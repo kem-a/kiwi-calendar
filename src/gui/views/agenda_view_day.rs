@@ -20,7 +20,6 @@
 // G_LOG_DOMAIN "GcalAgendaViewDay": the C file logs nothing.
 
 use std::cell::{OnceCell, RefCell};
-use std::sync::OnceLock;
 
 use gio::subclass::prelude::*;
 use gtk::prelude::*;
@@ -33,11 +32,15 @@ use crate::utils::date_time_utils::gcal_set_date_time;
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Default, glib::Properties)]
+    #[properties(wrapper_type = super::GcalAgendaViewDay)]
     pub struct GcalAgendaViewDay {
+        // Unset until set_date() is called
+        #[property(get, set = Self::set_date, explicit_notify, nullable)]
         pub(super) date: RefCell<Option<glib::DateTime>>,
         pub(super) range: RefCell<Option<GcalRange>>,
 
+        #[property(name = "n-items", type = u32, get = |imp: &Self| imp.filtered_events().n_items())]
         pub(super) filtered_events: OnceCell<gtk::FilterListModel>,
         pub(super) map_model: OnceCell<gtk::MapListModel>,
     }
@@ -50,35 +53,8 @@ mod imp {
         type Interfaces = (gio::ListModel,);
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalAgendaViewDay {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("date").explicit_notify().build(),
-                    glib::ParamSpecObject::builder::<gio::ListModel>("model").explicit_notify().build(),
-                    glib::ParamSpecUInt::builder("n-items").read_only().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "date" => self.date.borrow().to_value(),
-                "model" => self.obj().model().to_value(),
-                "n-items" => self.filtered_events().n_items().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "date" => self.obj().set_date(value.get::<Option<glib::DateTime>>().unwrap().as_ref()),
-                "model" => self.obj().set_model(value.get::<Option<gio::ListModel>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -159,6 +135,27 @@ mod imp {
                 None => false,
             }
         }
+
+        fn set_date(&self, date: Option<glib::DateTime>) {
+            if !gcal_set_date_time(&self.date, date.as_ref()) {
+                return;
+            }
+
+            self.range.replace(date.and_then(|date| {
+                let start =
+                    glib::DateTime::new(&date.timezone(), date.year(), date.month(), date.day_of_month(), 0, 0, 0.0)
+                        .expect("date in the GDateTime range");
+                let end = start.add_days(1).expect("date in the GDateTime range");
+
+                GcalRange::new_take(start, end, GcalRangeType::Default)
+            }));
+
+            let filter = self.filtered_events().filter().expect("the filter set at construction");
+            // FIXME: better filter change
+            filter.changed(gtk::FilterChange::Different);
+
+            self.obj().notify_date();
+        }
     }
 
     fn map_events_to_items_func(event: &glib::Object) -> glib::Object {
@@ -180,41 +177,6 @@ impl GcalAgendaViewDay {
         glib::Object::new()
     }
 
-    /// `None` until `set_date` is called.
-    pub fn date(&self) -> Option<glib::DateTime> {
-        self.imp().date.borrow().clone()
-    }
-
-    pub fn set_date(&self, date: Option<&glib::DateTime>) {
-        let imp = self.imp();
-
-        if gcal_set_date_time(&imp.date, date) {
-            imp.range.replace(None);
-
-            if let Some(date) = date {
-                let start = glib::DateTime::new(
-                    &date.timezone(),
-                    date.year(),
-                    date.month(),
-                    date.day_of_month(),
-                    0,
-                    0,
-                    0.0,
-                )
-                .expect("date in the GDateTime range");
-                let end = start.add_days(1).expect("date in the GDateTime range");
-
-                imp.range.replace(GcalRange::new_take(start, end, GcalRangeType::Default));
-            }
-
-            let filter = imp.filtered_events().filter().expect("the filter set at construction");
-            // FIXME: better filter change
-            filter.changed(gtk::FilterChange::Different);
-
-            self.notify("date");
-        }
-    }
-
     /// The unfiltered model of events, `None` until set.
     pub fn model(&self) -> Option<gio::ListModel> {
         self.imp().filtered_events().model()
@@ -225,7 +187,6 @@ impl GcalAgendaViewDay {
 
         if filtered_events.model().as_ref() != model {
             filtered_events.set_model(model);
-            self.notify("model");
         }
     }
 }

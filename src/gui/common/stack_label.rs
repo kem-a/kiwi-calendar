@@ -11,7 +11,6 @@
 // The width is set after invoking [method@Gcal.StackLabel.compute_labels].
 
 use std::cell::Cell;
-use std::sync::OnceLock;
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -39,30 +38,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalStackLabel {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The contents of the label. See [property@Gtk.Label:label].
-                    glib::ParamSpecString::builder("label").explicit_notify().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "label" => self.obj().label().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "label" => self.set_label(value.get::<Option<&str>>().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -102,18 +77,6 @@ mod imp {
     impl AccessibleImpl for GcalStackLabel {}
     // C passes a NULL iface_init: no vfunc is overridden.
     impl AccessibleTextImpl for GcalStackLabel {}
-
-    impl GcalStackLabel {
-        pub(super) fn set_label(&self, label: Option<&str>) {
-            if label == Some(self.label.label().as_str()) {
-                return;
-            }
-
-            self.label.set_label(label.unwrap_or(""));
-
-            self.obj().notify("label");
-        }
-    }
 }
 
 glib::wrapper! {
@@ -133,7 +96,7 @@ impl GcalStackLabel {
     }
 
     pub fn set_label(&self, label: &str) {
-        self.imp().set_label(Some(label));
+        self.imp().label.set_label(label);
     }
 
     /// Sizes the label for the widest string of `labels`.

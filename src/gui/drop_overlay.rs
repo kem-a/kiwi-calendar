@@ -21,7 +21,6 @@
 // https://gitlab.gnome.org/GNOME/loupe/-/blob/692997ff0ee10ea187469c9da328010e1733dd6f/src/widgets/drag_overlay.rs
 
 use std::cell::RefCell;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -30,9 +29,24 @@ use adw::subclass::prelude::*;
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Default, glib::Properties)]
+    #[properties(wrapper_type = super::GcalDropOverlay)]
     pub struct GcalDropOverlay {
+        #[property(
+            name = "child",
+            type = Option<gtk::Widget>,
+            get = |imp: &Self| imp.overlay.child(),
+            set = |imp: &Self, child: Option<gtk::Widget>| imp.overlay.set_child(child.as_ref()),
+            nullable,
+        )]
         pub(super) overlay: gtk::Overlay,
+        #[property(
+            name = "overlayed",
+            type = Option<gtk::Widget>,
+            get = |imp: &Self| imp.revealer.child(),
+            set = |imp: &Self, child: Option<gtk::Widget>| imp.revealer.set_child(child.as_ref()),
+            nullable,
+        )]
         pub(super) revealer: gtk::Revealer,
         pub(super) drop_target: RefCell<Option<gtk::DropTarget>>,
         pub(super) drop_target_handler: RefCell<Option<glib::SignalHandlerId>>,
@@ -47,34 +61,9 @@ mod imp {
         type ParentType = adw::Bin;
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalDropOverlay {
         // "child" shadows AdwBin:child and is the overlay's child.
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<gtk::Widget>("child").build(),
-                    glib::ParamSpecObject::builder::<gtk::Widget>("overlayed").build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "child" => self.overlay.child().to_value(),
-                "overlayed" => self.revealer.child().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "child" => self.overlay.set_child(value.get::<Option<gtk::Widget>>().unwrap().as_ref()),
-                "overlayed" => self.revealer.set_child(value.get::<Option<gtk::Widget>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 

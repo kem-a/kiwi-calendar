@@ -17,13 +17,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::OnceCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::core::event::GcalEvent;
-use crate::utils::gui_utils::gcal_template_handler_id;
+use crate::utils::gui_utils::BlockableHandlers;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,
@@ -42,8 +41,7 @@ mod imp {
         pub(super) location_entry: TemplateChild<adw::EntryRow>,
 
         // The template handlers C blocks with g_signal_handlers_block_by_func()
-        pub(super) summary_changed_handler: OnceCell<glib::SignalHandlerId>,
-        pub(super) location_changed_handler: OnceCell<glib::SignalHandlerId>,
+        handlers: BlockableHandlers,
     }
 
     #[glib::object_subclass]
@@ -71,7 +69,6 @@ mod imp {
          * Callbacks
          */
 
-        #[template_callback]
         fn on_summary_entry_text_changed_cb(&self) {
             let obj = self.obj();
 
@@ -101,7 +98,6 @@ mod imp {
             }
         }
 
-        #[template_callback]
         fn on_location_entry_changed_cb(&self) {
             let text = self.location_entry.text();
 
@@ -117,10 +113,19 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            let summary_changed_handler = gcal_template_handler_id(&*self.summary_entry, "notify::text");
-            let location_changed_handler = gcal_template_handler_id(&*self.location_entry, "notify::text");
-            self.summary_changed_handler.set(summary_changed_handler).expect("constructed once");
-            self.location_changed_handler.set(location_changed_handler).expect("constructed once");
+            let handler = self.summary_entry.connect_text_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.on_summary_entry_text_changed_cb()
+            ));
+            self.handlers.add(&*self.summary_entry, handler);
+
+            let handler = self.location_entry.connect_text_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.on_location_entry_changed_cb()
+            ));
+            self.handlers.add(&*self.location_entry, handler);
         }
     }
 
@@ -140,13 +145,7 @@ mod imp {
 
     impl GcalEventEditorSectionImpl for GcalSummarySection {
         fn event_set_cb(&self, event: Option<&GcalEvent>) {
-            let summary_changed_handler = self.summary_changed_handler.get().expect("found in constructed()");
-            let location_changed_handler = self.location_changed_handler.get().expect("found in constructed()");
-
-            self.summary_entry.block_signal(summary_changed_handler);
-            self.location_entry.block_signal(location_changed_handler);
-
-            match event {
+            self.handlers.while_blocked(|| match event {
                 Some(event) => {
                     self.summary_entry.set_text(&event.summary());
                     self.location_entry.set_text(&event.location());
@@ -155,10 +154,7 @@ mod imp {
                     self.summary_entry.delete_text(0, -1);
                     self.location_entry.delete_text(0, -1);
                 }
-            }
-
-            self.summary_entry.unblock_signal(summary_changed_handler);
-            self.location_entry.unblock_signal(location_changed_handler);
+            });
 
             self.summary_entry.remove_css_class("error");
         }

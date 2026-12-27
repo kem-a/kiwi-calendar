@@ -19,7 +19,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use crate::core::event_attendee::GcalEventAttendee;
 use crate::enums::{GcalEventAttendeePartStat, GcalEventAttendeeType, GcalEventAttendeeTypeFilterFlags};
@@ -57,17 +56,24 @@ fn create_attendee_row_widget(attendee: &glib::Object) -> gtk::Widget {
 mod imp {
     use super::*;
 
-    #[derive(gtk::CompositeTemplate)]
+    #[derive(gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-attendee-details-page.ui")]
+    #[properties(wrapper_type = super::GcalAttendeeDetailsPage)]
     pub struct GcalAttendeeDetailsPage {
         // Borrowed from the event in C.
         pub(super) attendees: RefCell<Option<gio::ListModel>>,
 
         pub(super) base_filtered_list: gtk::FilterListModel,
+        #[property(name = "model-accepted", get)]
         pub(super) filter_list_accepted: gtk::FilterListModel,
+        #[property(name = "model-tentative", get)]
         pub(super) filter_list_tentative: gtk::FilterListModel,
+        #[property(name = "model-declined", get)]
         pub(super) filter_list_declined: gtk::FilterListModel,
+        #[property(name = "model-delegated", get)]
         pub(super) filter_list_delegated: gtk::FilterListModel,
+        // Attendees who have not responded yet, or whose response type is unknown
+        #[property(name = "model-not-responded", get)]
         pub(super) filter_list_not_responded: gtk::FilterListModel,
 
         pub(super) base_filter: gtk::CustomFilter,
@@ -148,53 +154,8 @@ mod imp {
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalAttendeeDetailsPage {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // Binding model for the list of attendees with "accepted" response.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("model-accepted").read_only().build(),
-                    // Binding model for the list of attendees with "tentative" (aka maybe) response.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("model-tentative").read_only().build(),
-                    // Binding model for the list of attendees with "declined" response.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("model-declined").read_only().build(),
-                    // Binding model for the list of attendees with "delegated" response.
-                    // Lists the attendees who delegated their attendance to someone else.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("model-delegated").read_only().build(),
-                    // Binding model for the list of attendees who haven't responded yet
-                    // or thei response type is unknown.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("model-not-responded").read_only().build(),
-                    // Used for the base filter to filter the attendees based on
-                    // attendee type (aka CUTYPE).
-                    // GCAL_EVENT_ATTENDEE_TYPE_NONE is used to clear the filter.
-                    glib::ParamSpecFlags::builder::<GcalEventAttendeeTypeFilterFlags>("attendee-type-filter-flags")
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "model-accepted" => self.filter_list_accepted.to_value(),
-                "model-tentative" => self.filter_list_tentative.to_value(),
-                "model-declined" => self.filter_list_declined.to_value(),
-                "model-delegated" => self.filter_list_delegated.to_value(),
-                "model-not-responded" => self.filter_list_not_responded.to_value(),
-                "attendee-type-filter-flags" => self.attendee_type_filter_flags.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "attendee-type-filter-flags" => {
-                    self.set_type_filter_flags(value.get().expect("GcalEventAttendeeTypeFilterFlags"));
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 

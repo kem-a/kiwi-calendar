@@ -18,7 +18,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::{Cell, RefCell};
-use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -29,10 +28,15 @@ use crate::i18n::gettext;
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-calendar-navigation-button.ui")]
+    #[properties(wrapper_type = super::GcalCalendarNavigationButton)]
     pub struct GcalCalendarNavigationButton {
+        // The active/selected date
+        #[property(get, set = Self::set_active_date, nullable)]
         pub(super) active_date: RefCell<Option<glib::DateTime>>,
+        // Whether the date chooser is active, or a static date should be displayed
+        #[property(get, set = Self::set_active, default = true)]
         pub(super) active: Cell<bool>,
 
         #[template_child]
@@ -63,57 +67,26 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for GcalCalendarNavigationButton {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecBoxed::builder::<glib::DateTime>("active-date")
-                        .blurb("The active/selected date")
-                        .build(),
-                    glib::ParamSpecBoolean::builder("active")
-                        .blurb("Whether the date chooser is active, or a static date should be displayed")
-                        .default_value(true)
-                        .build(),
-                ]
-            })
+    impl GcalCalendarNavigationButton {
+        fn set_active_date(&self, active_date: Option<glib::DateTime>) {
+            // Translators: %OB is the month name and %Y is the year.
+            // More formats can be found on the doc:
+            // https://docs.gtk.org/glib/method.DateTime.format.html
+            if let Some(Ok(label)) = active_date.as_ref().map(|date| date.format(&gettext("%OB %Y"))) {
+                self.button.set_label(&label);
+            }
+
+            self.active_date.replace(active_date);
         }
 
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "active-date" => self.active_date.borrow().to_value(),
-                "active" => self.active.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "active-date" => {
-                    let active_date = value.get::<Option<glib::DateTime>>().unwrap();
-                    self.active_date.replace(active_date.clone());
-
-                    // C dereferences NULL here; Rust keeps the label.
-                    let Some(active_date) = active_date else {
-                        return;
-                    };
-
-                    // Translators: %OB is the month name and %Y is the year.
-                    // More formats can be found on the doc:
-                    // https://docs.gtk.org/glib/method.DateTime.format.html
-                    if let Ok(format) = active_date.format(&gettext("%OB %Y")) {
-                        self.button.set_label(&format);
-                    }
-                }
-                "active" => {
-                    let active = value.get::<bool>().unwrap();
-                    self.active.set(active);
-                    self.stack.set_visible_child_name(if active { "active" } else { "inactive" });
-                }
-                _ => unreachable!(),
-            }
+        fn set_active(&self, active: bool) {
+            self.active.set(active);
+            self.stack.set_visible_child_name(if active { "active" } else { "inactive" });
         }
     }
+
+    #[glib::derived_properties]
+    impl ObjectImpl for GcalCalendarNavigationButton {}
 
     impl WidgetImpl for GcalCalendarNavigationButton {}
     impl BinImpl for GcalCalendarNavigationButton {}

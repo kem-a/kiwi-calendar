@@ -164,7 +164,7 @@ mod imp {
          * Auxiliary methods
          */
 
-        fn set_up_alarm(&self) {
+        pub(super) fn set_up_alarm(&self) {
             let duration = self
                 .alarm
                 .borrow()
@@ -178,59 +178,10 @@ mod imp {
     }
 
     impl ObjectImpl for GcalAlarmRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecPointer::builder("alarm")
-                        .nick("Alarm")
-                        .blurb("Alarm")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "alarm" => {
-                    let alarm = self.alarm.borrow();
-                    let ptr: *const eds::ffi::ECalComponentAlarm = alarm.as_ref().to_glib_none().0;
-                    (ptr as glib::ffi::gpointer).to_value()
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "alarm" => {
-                    let ptr = value.get::<glib::ffi::gpointer>().expect("a pointer");
-
-                    // GObject sets construct-only properties to NULL when they are not given.
-                    if ptr.is_null() {
-                        return;
-                    }
-
-                    assert!(self.alarm.borrow().is_none());
-
-                    // SAFETY: "alarm" holds an ECalComponentAlarm; from_glib_none copies it,
-                    // as e_cal_component_alarm_copy() does in C.
-                    let alarm: eds::ECalComponentAlarm =
-                        unsafe { from_glib_none(ptr as *const eds::ffi::ECalComponentAlarm) };
-                    self.alarm.replace(Some(alarm));
-
-                    self.set_up_alarm();
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
-                vec![Signal::builder("remove-alarm").run_last().build(), Signal::builder("update-alarm").run_last().build()]
+                vec![Signal::builder("remove-alarm").run_last().build()]
             })
         }
     }
@@ -250,9 +201,10 @@ glib::wrapper! {
 impl GcalAlarmRow {
     /// A row showing a copy of `alarm`.
     pub fn new(alarm: &eds::ECalComponentAlarm) -> GcalAlarmRow {
-        let ptr: *const eds::ffi::ECalComponentAlarm = alarm.to_glib_none().0;
-
-        glib::Object::builder().property("alarm", ptr as glib::ffi::gpointer).build()
+        let row: GcalAlarmRow = glib::Object::new();
+        row.imp().alarm.replace(Some(alarm.clone()));
+        row.imp().set_up_alarm();
+        row
     }
 
     /// A copy of the row's alarm (C returns the row's own pointer).
@@ -263,16 +215,6 @@ impl GcalAlarmRow {
     pub fn connect_remove_alarm<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
         self.connect_closure(
             "remove-alarm",
-            false,
-            glib::closure_local!(move |row: &GcalAlarmRow| {
-                f(row);
-            }),
-        )
-    }
-
-    pub fn connect_update_alarm<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
-        self.connect_closure(
-            "update-alarm",
             false,
             glib::closure_local!(move |row: &GcalAlarmRow| {
                 f(row);

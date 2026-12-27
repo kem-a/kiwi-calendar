@@ -49,12 +49,6 @@ mod imp {
         #[template_child]
         pub(super) calendars_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub(super) cancel_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub(super) files_group: TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
-        pub(super) headerbar: TemplateChild<adw::HeaderBar>,
-        #[template_child]
         pub(super) import_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(super) placeholder_spinner: TemplateChild<adw::Spinner>,

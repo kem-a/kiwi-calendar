@@ -17,7 +17,6 @@ eds.workspace = true
 soup = { package = "soup3", version = "0.9" }
 gettext-rs = { version = "0.7", features = ["gettext-system"] }
 libc = "0.2"
-unicode-bidi = "0.3"
 
 [build-dependencies]
 glib-build-tools = "0.22"

@@ -19,7 +19,6 @@
 use std::cell::{OnceCell, RefCell};
 use std::ffi::{c_char, c_int, c_uint};
 use std::ops::ControlFlow;
-use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -28,7 +27,6 @@ use glib::translate::ToGlibPtr;
 use crate::config::{APPLICATION_ID, PACKAGE_VERSION, RELEASE_TAG, VERSION};
 use crate::core::context::GcalContext;
 use crate::core::log::gcal_log_increase_verbosity;
-use crate::core::manager::GcalManager;
 use crate::gui::window::GcalWindow;
 use crate::i18n::{c_format, gettext, gettext_noop};
 
@@ -137,34 +135,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalApplication {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<GcalContext>("context")
-                        .nick("Context")
-                        .blurb("Context")
-                        .read_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecObject::builder::<GcalManager>("manager")
-                        .nick("The manager object")
-                        .blurb("The manager object")
-                        .read_only()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-            match pspec.name() {
-                "context" => obj.context().to_value(),
-                "manager" => obj.context().manager().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 

@@ -19,7 +19,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use crate::core::event_attendee::GcalEventAttendee;
 use crate::enums::{GcalEventAttendeePartStat, GcalEventAttendeeType, GcalEventAttendeeTypeFilterFlags};
@@ -53,21 +52,26 @@ fn concat_subtitle_part(builder: &mut Vec<String>, value: u32, format: &str) {
 mod imp {
     use super::*;
 
-    #[derive(gtk::CompositeTemplate)]
+    #[derive(gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-attendee-summary-row.ui")]
+    #[properties(wrapper_type = super::GcalAttendeeSummaryRow)]
     pub struct GcalAttendeeSummaryRow {
+        #[property(
+            type = Option<gio::ListModel>,
+            set = |imp: &Self, attendees: Option<gio::ListModel>| imp.set_up_filtered_attendees(attendees.as_ref()),
+            nullable,
+        )]
         pub(super) attendees: gio::ListStore,
+        #[property(name = "filtered-list", get)]
         pub(super) filtered_attendees: gtk::FilterListModel,
         pub(super) attendee_filter: gtk::CustomFilter,
 
-        // participation summary
-        pub(super) num_accepted: Cell<u32>,
-        pub(super) num_declined: Cell<u32>,
-        pub(super) num_tentative: Cell<u32>,
-        pub(super) num_not_responded: Cell<u32>,
-        pub(super) num_delegated: Cell<u32>,
-
         // Shared with the filter function.
+        #[property(
+            type = GcalEventAttendeeTypeFilterFlags,
+            get = |imp: &Self| imp.filter_flags.get(),
+            set = Self::change_attendee_filter_type,
+        )]
         pub(super) filter_flags: Rc<Cell<GcalEventAttendeeTypeFilterFlags>>,
     }
 
@@ -91,11 +95,6 @@ mod imp {
                 attendees,
                 filtered_attendees,
                 attendee_filter,
-                num_accepted: Cell::new(0),
-                num_declined: Cell::new(0),
-                num_tentative: Cell::new(0),
-                num_not_responded: Cell::new(0),
-                num_delegated: Cell::new(0),
                 filter_flags,
             }
         }
@@ -121,52 +120,15 @@ mod imp {
          * Auxiliary methods
          */
 
-        fn notify_summary_changed(&self) {
-            let obj = self.obj();
-
-            for pspec in Self::properties() {
-                obj.notify_by_pspec(pspec);
-            }
-        }
-
-        fn build_summary_subtitle(&self) -> String {
-            let mut builder = Vec::new();
-            let num_accepted = self.num_accepted.get();
-            let num_tentative = self.num_tentative.get();
-            let num_declined = self.num_declined.get();
-            let num_delegated = self.num_delegated.get();
-            let num_not_responded = self.num_not_responded.get();
-
-            concat_subtitle_part(&mut builder, num_accepted, &ngettext("%1$u accepted", "%1$u accepted", num_accepted));
-            concat_subtitle_part(&mut builder, num_tentative, &ngettext("%1$u maybe", "%1$u maybe", num_tentative));
-            concat_subtitle_part(&mut builder, num_declined, &ngettext("%1$u declined", "%1$u declined", num_declined));
-            concat_subtitle_part(
-                &mut builder,
-                num_delegated,
-                &ngettext("%1$u delegated", "%1$u delegated", num_delegated),
-            );
-            concat_subtitle_part(
-                &mut builder,
-                num_not_responded,
-                &ngettext("%1$u not responded", "%1$u not responded", num_not_responded),
-            );
-
-            builder.join(", ")
-        }
-
         fn set_up_filtered_attendees(&self, attendees: Option<&gio::ListModel>) {
             self.attendees.remove_all();
-            self.num_accepted.set(0);
-            self.num_declined.set(0);
-            self.num_delegated.set(0);
-            self.num_tentative.set(0);
-            self.num_not_responded.set(0);
 
             let Some(attendees) = attendees else {
                 return;
             };
 
             let filter_flags = self.filter_flags.get();
+            let [mut accepted, mut tentative, mut declined, mut delegated, mut not_responded] = [0u32; 5];
 
             for attendee in attendees.iter::<GcalEventAttendee>().map_while(Result::ok) {
                 self.attendees.append(&attendee);
@@ -176,20 +138,26 @@ mod imp {
                     continue;
                 }
 
-                let counter = match attendee.part_status() {
-                    GcalEventAttendeePartStat::Accepted => &self.num_accepted,
-                    GcalEventAttendeePartStat::Declined => &self.num_declined,
-                    GcalEventAttendeePartStat::Delegated => &self.num_delegated,
-                    GcalEventAttendeePartStat::Tentative => &self.num_tentative,
-                    _ => &self.num_not_responded,
-                };
-                counter.set(counter.get() + 1);
+                match attendee.part_status() {
+                    GcalEventAttendeePartStat::Accepted => accepted += 1,
+                    GcalEventAttendeePartStat::Declined => declined += 1,
+                    GcalEventAttendeePartStat::Delegated => delegated += 1,
+                    GcalEventAttendeePartStat::Tentative => tentative += 1,
+                    _ => not_responded += 1,
+                }
             }
 
-            let subtitle = self.build_summary_subtitle();
-            self.obj().set_subtitle(&subtitle);
-
-            self.notify_summary_changed();
+            let mut subtitle = Vec::new();
+            concat_subtitle_part(&mut subtitle, accepted, &ngettext("%1$u accepted", "%1$u accepted", accepted));
+            concat_subtitle_part(&mut subtitle, tentative, &ngettext("%1$u maybe", "%1$u maybe", tentative));
+            concat_subtitle_part(&mut subtitle, declined, &ngettext("%1$u declined", "%1$u declined", declined));
+            concat_subtitle_part(&mut subtitle, delegated, &ngettext("%1$u delegated", "%1$u delegated", delegated));
+            concat_subtitle_part(
+                &mut subtitle,
+                not_responded,
+                &ngettext("%1$u not responded", "%1$u not responded", not_responded),
+            );
+            self.obj().set_subtitle(&subtitle.join(", "));
         }
 
         fn change_attendee_filter_type(&self, value: GcalEventAttendeeTypeFilterFlags) {
@@ -199,58 +167,8 @@ mod imp {
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalAttendeeSummaryRow {
-        // In the order of the C enum, which notify_summary_changed() follows.
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The unfiltered list of attendees.
-                    glib::ParamSpecObject::builder::<gio::ListModel>("attendees").write_only().build(),
-                    // The GCAL_TYPE_EVENT_ATTENDEE_TYPE_FILTER_FLAGS used to filter the attendees.
-                    glib::ParamSpecFlags::builder::<GcalEventAttendeeTypeFilterFlags>("filter-flags").build(),
-                    // The filtered list of attendees.
-                    glib::ParamSpecObject::builder::<gtk::FilterListModel>("filtered-list").read_only().build(),
-                    // Gets the number of attendees who accepted.
-                    glib::ParamSpecUInt::builder("num-accepted").read_only().explicit_notify().build(),
-                    // Gets the number of attendees who declined.
-                    glib::ParamSpecUInt::builder("num-declined").read_only().explicit_notify().build(),
-                    // Gets the number of attendees who "maybe" will attend.
-                    glib::ParamSpecUInt::builder("num-tentative").read_only().explicit_notify().build(),
-                    // Gets the number of attendees who delegated their attendance to someone else.
-                    glib::ParamSpecUInt::builder("num-delegated").read_only().explicit_notify().build(),
-                    // Gets the number of attendees with an unknown response.
-                    glib::ParamSpecUInt::builder("num-unknown").read_only().explicit_notify().build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "filter-flags" => self.filter_flags.get().to_value(),
-                "filtered-list" => self.filtered_attendees.to_value(),
-                "num-accepted" => self.num_accepted.get().to_value(),
-                "num-declined" => self.num_declined.get().to_value(),
-                "num-delegated" => self.num_delegated.get().to_value(),
-                "num-tentative" => self.num_tentative.get().to_value(),
-                "num-unknown" => self.num_not_responded.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "attendees" => {
-                    let attendees = value.get::<Option<gio::ListModel>>().expect("a GListModel");
-                    self.set_up_filtered_attendees(attendees.as_ref());
-                }
-                "filter-flags" => {
-                    self.change_attendee_filter_type(value.get().expect("GcalEventAttendeeTypeFilterFlags"));
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 

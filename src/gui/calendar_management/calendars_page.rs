@@ -19,6 +19,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -32,16 +33,6 @@ use crate::i18n::{c_format, gettext};
 use crate::utils::utils::{gcal_default_application, gcal_util_get_circle_paintable_from_color};
 
 const G_LOG_DOMAIN: &str = "GcalCalendarsPage";
-
-// Keys of the objects C stores on rows and toasts with g_object_set_data().
-const CALENDAR_KEY: &str = "calendar";
-const SOURCE_KEY: &str = "source";
-
-/// The "calendar" data of a row or toast.
-fn object_calendar(object: &impl IsA<glib::Object>) -> Option<GcalCalendar> {
-    // SAFETY: CALENDAR_KEY only ever holds a GcalCalendar.
-    unsafe { object.data::<GcalCalendar>(CALENDAR_KEY).map(|calendar| calendar.as_ref().clone()) }
-}
 
 /// `g_ascii_strcasecmp`; C passes a NULL name on (critical, 0).
 fn ascii_strcasecmp(s1: &str, s2: &str) -> Ordering {
@@ -59,7 +50,10 @@ mod imp {
         #[template_child]
         pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
 
-        pub(super) toast: RefCell<Option<adw::Toast>>,
+        pub(super) rows: RefCell<HashMap<gtk::ListBoxRow, GcalCalendar>>,
+
+        /// The calendar to delete unless the user presses "Undo", and the toast that offers it.
+        pub(super) pending_removal: RefCell<Option<(adw::Toast, GcalCalendar)>>,
     }
 
     #[glib::object_subclass]
@@ -138,33 +132,22 @@ mod imp {
         }
 
         pub(super) fn add_calendar(&self, calendar: &GcalCalendar) {
-            let mut child = self.listbox.first_child();
-            while let Some(c) = child {
-                if object_calendar(&c).as_ref() == Some(calendar) {
-                    return;
-                }
-                child = c.next_sibling();
+            if self.rows.borrow().values().any(|c| c == calendar) {
+                return;
             }
-
-            let source = calendar.source();
 
             let row = self.make_calendar_row(calendar);
-            // SAFETY: the keys hold these types only.
-            unsafe {
-                row.set_data(SOURCE_KEY, source);
-                row.set_data(CALENDAR_KEY, calendar.clone());
-            }
+            // First, as append() sorts the row in
+            self.rows.borrow_mut().insert(row.clone().upcast(), calendar.clone());
             self.listbox.append(&row);
         }
 
         fn remove_calendar(&self, calendar: &GcalCalendar) {
-            let mut child = self.listbox.first_child();
-            while let Some(c) = child {
-                if object_calendar(&c).as_ref() == Some(calendar) {
-                    self.listbox.remove(&c);
-                    break;
-                }
-                child = c.next_sibling();
+            let row = self.rows.borrow().iter().find(|(_, c)| *c == calendar).map(|(row, _)| row.clone());
+
+            if let Some(row) = row {
+                self.listbox.remove(&row);
+                self.rows.borrow_mut().remove(&row);
             }
         }
 
@@ -185,15 +168,11 @@ mod imp {
             }
         }
 
-        pub(super) fn clear_toast_and_delete_calendar(&self, toast: &adw::Toast) {
-            let Some(calendar) = object_calendar(toast) else {
-                assert!(self.toast.borrow().is_none());
-                return;
-            };
-
-            self.delete_calendar(&calendar);
-
-            self.toast.replace(None);
+        /// Deletes the calendar whose removal was not undone, if any.
+        fn finish_pending_removal(&self) {
+            if let Some((_, calendar)) = self.pending_removal.take() {
+                self.delete_calendar(&calendar);
+            }
         }
 
         /*
@@ -208,42 +187,30 @@ mod imp {
             self.remove_calendar(calendar);
         }
 
-        fn on_toast_button_clicked_cb(&self, toast: &adw::Toast) {
-            let calendar = object_calendar(toast);
-            assert!(calendar.is_some());
-            let calendar = calendar.unwrap();
-
-            calendar.set_visible(true);
-            self.add_calendar(&calendar);
-
-            // SAFETY: CALENDAR_KEY only ever holds a GcalCalendar.
-            unsafe {
-                toast.steal_data::<GcalCalendar>(CALENDAR_KEY);
-            }
-
-            self.toast.replace(None);
-        }
-
         fn on_toast_dismissed_cb(&self, toast: &adw::Toast) {
-            self.clear_toast_and_delete_calendar(toast);
-        }
-    }
-
-    fn listbox_sort_func(row1: &gtk::ListBoxRow, row2: &gtk::ListBoxRow) -> Ordering {
-        let calendar1 = object_calendar(row1).unwrap();
-        let calendar2 = object_calendar(row2).unwrap();
-
-        let retval = ascii_strcasecmp(&calendar1.name().unwrap_or_default(), &calendar2.name().unwrap_or_default());
-
-        if retval != Ordering::Equal {
-            return retval;
+            // Not from an older toast
+            if self.pending_removal.borrow().as_ref().is_some_and(|(pending, _)| pending == toast) {
+                self.finish_pending_removal();
+            }
         }
 
-        let parent_name1 = calendar1.parent_source().and_then(|parent| parent.get_display_name());
-        let parent_name2 = calendar2.parent_source().and_then(|parent| parent.get_display_name());
+        fn on_toast_button_clicked_cb(&self) {
+            if let Some((_, calendar)) = self.pending_removal.take() {
+                calendar.set_visible(true);
+                self.add_calendar(&calendar);
+            }
+        }
 
-        // g_strcmp0
-        parent_name1.cmp(&parent_name2)
+        fn listbox_sort_func(&self, row1: &gtk::ListBoxRow, row2: &gtk::ListBoxRow) -> Ordering {
+            let rows = self.rows.borrow();
+            let (calendar1, calendar2) = (&rows[row1], &rows[row2]);
+
+            let parent_name =
+                |calendar: &GcalCalendar| calendar.parent_source().and_then(|parent| parent.get_display_name());
+
+            ascii_strcasecmp(&calendar1.name().unwrap_or_default(), &calendar2.name().unwrap_or_default())
+                .then_with(|| parent_name(calendar1).cmp(&parent_name(calendar2)))
+        }
     }
 
     fn on_calendar_color_changed_cb(calendar: &GcalCalendar, icon: &gtk::Image) {
@@ -256,7 +223,7 @@ mod imp {
     impl GcalCalendarsPage {
         #[template_callback]
         fn on_listbox_row_activated_cb(_listbox: &gtk::ListBox, row: &gtk::ListBoxRow, this: &super::GcalCalendarsPage) {
-            let calendar = object_calendar(row);
+            let calendar = this.imp().rows.borrow().get(row).cloned();
 
             this.switch_page("edit-calendar", calendar.as_ref());
         }
@@ -273,7 +240,9 @@ mod imp {
             };
 
             // Remove the previously deleted calendar, if any
-            if let Some(toast) = self.toast.take() {
+            let toast = self.pending_removal.borrow().as_ref().map(|(toast, _)| toast.clone());
+            self.finish_pending_removal();
+            if let Some(toast) = toast {
                 toast.dismiss();
             }
 
@@ -291,12 +260,6 @@ mod imp {
             let toast = adw::Toast::new(&new_string);
             toast.set_timeout(7);
             toast.set_button_label(Some(&gettext("_Undo")));
-            // SAFETY: CALENDAR_KEY only ever holds a GcalCalendar.
-            unsafe {
-                toast.set_data(CALENDAR_KEY, calendar.clone());
-            }
-
-            // C connects without tracking the page
             let page = self.obj().downgrade();
             toast.connect_dismissed(move |toast| {
                 if let Some(page) = page.upgrade() {
@@ -305,14 +268,14 @@ mod imp {
             });
 
             let page = self.obj().downgrade();
-            toast.connect_button_clicked(move |toast| {
+            toast.connect_button_clicked(move |_| {
                 if let Some(page) = page.upgrade() {
-                    page.imp().on_toast_button_clicked_cb(toast);
+                    page.imp().on_toast_button_clicked_cb();
                 }
             });
             self.toast_overlay.add_toast(toast.clone());
 
-            self.toast.replace(Some(toast));
+            self.pending_removal.replace(Some((toast, calendar.clone())));
 
             calendar.set_visible(false);
         }
@@ -324,10 +287,7 @@ mod imp {
 
     impl WidgetImpl for GcalCalendarsPage {
         fn unmap(&self) {
-            let toast = self.toast.borrow().clone();
-            if let Some(toast) = toast {
-                self.clear_toast_and_delete_calendar(&toast);
-            }
+            self.finish_pending_removal();
 
             self.parent_unmap();
         }
@@ -345,7 +305,13 @@ mod imp {
             let context = gcal_default_application().context();
             let manager = context.manager();
 
-            self.listbox.set_sort_func(|row1, row2| listbox_sort_func(row1, row2).into());
+            self.listbox.set_sort_func(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[upgrade_or]
+                gtk::Ordering::Equal,
+                move |row1, row2| this.listbox_sort_func(row1, row2).into()
+            ));
 
             let page = self.obj().downgrade();
             manager.connect_calendar_added(move |_, calendar| {

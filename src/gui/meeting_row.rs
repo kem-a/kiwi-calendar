@@ -87,35 +87,6 @@ mod imp {
                     .build()]
             })
         }
-
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![glib::ParamSpecString::builder("url")
-                    .nick("URL of the meeting")
-                    .blurb("URL of the meeting")
-                    .construct_only()
-                    .build()]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "url" => self.url.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "url" => {
-                    assert!(self.url.borrow().is_none());
-                    self.url.replace(value.get::<Option<String>>().unwrap());
-                    self.set_up_meeting();
-                }
-                _ => unreachable!(),
-            }
-        }
     }
 
     impl WidgetImpl for GcalMeetingRow {
@@ -133,7 +104,7 @@ mod imp {
          * Auxiliary methods
          */
 
-        fn set_up_meeting(&self) {
+        pub(super) fn set_up_meeting(&self) {
             let url = self.url.borrow().clone().unwrap_or_default();
 
             match gcal_util_get_service_name_from_url(&url) {
@@ -156,7 +127,10 @@ glib::wrapper! {
 
 impl GcalMeetingRow {
     pub fn new(url: &str) -> GcalMeetingRow {
-        glib::Object::builder().property("url", url).build()
+        let row: GcalMeetingRow = glib::Object::new();
+        row.imp().url.replace(Some(url.to_owned()));
+        row.imp().set_up_meeting();
+        row
     }
 
     /// "join-meeting" with the meeting URL.

@@ -19,6 +19,8 @@
 
 mod common;
 
+use std::cmp::Ordering;
+
 use eds::prelude::*;
 use gio::prelude::*;
 
@@ -507,6 +509,28 @@ fn event_schedule_equal() {
 
 /*********************************************************************************************************************/
 
+#[test]
+fn event_compare() {
+    init();
+
+    let create = |string| create_event_for_string(string).unwrap();
+    // In the expected order: all day, then the earlier start, then the shorter event
+    let events = [
+        create(event_string_for_date!(";VALUE=DATE:20260402", ";VALUE=DATE:20260403")),
+        create(event_string_for_date!(":20260401T080000Z", ":20260401T120000Z")),
+        create(event_string_for_date!(":20260401T090000Z", ":20260401T093000Z")),
+        create(event_string_for_date!(":20260401T090000Z", ":20260401T100000Z")),
+    ];
+
+    for (i, event1) in events.iter().enumerate() {
+        for (j, event2) in events.iter().enumerate() {
+            assert_eq!(event1.compare(event2), i.cmp(&j), "{i} {j}");
+        }
+    }
+}
+
+/*********************************************************************************************************************/
+
 // Differences of more than 2^31 seconds must not wrap around
 #[test]
 fn event_compare_with_current_far_apart() {
@@ -515,10 +539,10 @@ fn event_compare_with_current_far_apart() {
     let near = create_event_for_string(event_string_for_date!(":19710101T000000Z", ":19710101T010000Z")).unwrap();
     let far = create_event_for_string(event_string_for_date!(":21000101T000000Z", ":21000101T010000Z")).unwrap();
 
-    assert_eq!(far.compare_with_current(&near, 0), 1);
-    assert_eq!(near.compare_with_current(&far, 0), -1);
+    assert_eq!(far.compare_with_current(&near, 0), Ordering::Greater);
+    assert_eq!(near.compare_with_current(&far, 0), Ordering::Less);
 
     let now = utc(2200, 1, 1, 0, 0, 0.).to_unix();
-    assert_eq!(near.compare_with_current(&far, now), 1);
-    assert_eq!(far.compare_with_current(&near, now), -1);
+    assert_eq!(near.compare_with_current(&far, now), Ordering::Greater);
+    assert_eq!(far.compare_with_current(&near, now), Ordering::Less);
 }

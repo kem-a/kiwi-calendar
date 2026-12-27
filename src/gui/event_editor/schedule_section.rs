@@ -17,7 +17,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -29,7 +29,7 @@ use crate::core::recurrence::{GcalRecurrence, GcalRecurrenceFrequency, GcalRecur
 use crate::enums::GcalTimeFormat;
 use crate::gui::event_editor::date_chooser_row::GcalDateChooserRow;
 use crate::gui::event_editor::date_time_chooser::GcalDateTimeChooser;
-use crate::utils::gui_utils::gcal_template_handler_id;
+use crate::utils::gui_utils::BlockableHandlers;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,
@@ -153,16 +153,6 @@ fn widget_state_from_values(values: &GcalEventSchedule) -> WidgetState {
     }
 }
 
-/// The template handlers C blocks while updating the widgets.
-struct TemplateHandlers {
-    start_date: glib::SignalHandlerId,
-    end_date: glib::SignalHandlerId,
-    start_date_time: glib::SignalHandlerId,
-    end_date_time: glib::SignalHandlerId,
-    number_of_occurrences: glib::SignalHandlerId,
-    until_date: glib::SignalHandlerId,
-}
-
 fn same_date_time(dt1: Option<&glib::DateTime>, dt2: Option<&glib::DateTime>) -> bool {
     match (dt1, dt2) {
         (Some(dt1), Some(dt2)) => dt1 == dt2 && dt1.timezone().identifier() == dt2.timezone().identifier(),
@@ -215,9 +205,8 @@ mod imp {
         #[template_child]
         pub(super) until_date_row: TemplateChild<GcalDateChooserRow>,
 
-        pub(super) schedule_type_handler: OnceCell<glib::SignalHandlerId>,
-        // The template handlers C blocks with g_signal_handlers_block_by_func()
-        pub(super) handlers: OnceCell<TemplateHandlers>,
+        // Blocked while update_widgets() runs
+        handlers: BlockableHandlers,
     }
 
     #[glib::object_subclass]
@@ -247,58 +236,36 @@ mod imp {
          * Callbacks
          */
 
-        #[template_callback]
-        fn on_start_date_changed_cb(_widget: &gtk::Widget, _pspec: &glib::ParamSpec, this: &super::GcalScheduleSection) {
-            let imp = this.imp();
-
-            let start = imp.start_date_row.date();
-            let updated = imp.current_values().set_start_date(&start);
-            imp.update_if_changed(updated);
+        fn on_start_date_changed_cb(&self) {
+            let start = self.start_date_row.date();
+            let updated = self.current_values().set_start_date(&start);
+            self.update_if_changed(updated);
         }
 
-        #[template_callback]
-        fn on_end_date_changed_cb(_widget: &gtk::Widget, _pspec: &glib::ParamSpec, this: &super::GcalScheduleSection) {
-            let imp = this.imp();
-
-            let end = imp.end_date_row.date();
-            let updated = imp.current_values().set_end_date(&end);
-            imp.update_if_changed(updated);
+        fn on_end_date_changed_cb(&self) {
+            let end = self.end_date_row.date();
+            let updated = self.current_values().set_end_date(&end);
+            self.update_if_changed(updated);
         }
 
-        #[template_callback]
-        fn on_start_date_time_changed_cb(
-            _widget: &gtk::Widget,
-            _pspec: &glib::ParamSpec,
-            this: &super::GcalScheduleSection,
-        ) {
-            let imp = this.imp();
-
-            let start = imp.start_date_time_chooser.date_time();
-            let updated = imp.current_values().set_start_date_time(&start);
-            imp.update_if_changed(updated);
+        fn on_start_date_time_changed_cb(&self) {
+            let start = self.start_date_time_chooser.date_time();
+            let updated = self.current_values().set_start_date_time(&start);
+            self.update_if_changed(updated);
         }
 
-        #[template_callback]
-        fn on_end_date_time_changed_cb(
-            _widget: &gtk::Widget,
-            _pspec: &glib::ParamSpec,
-            this: &super::GcalScheduleSection,
-        ) {
-            let imp = this.imp();
-
-            let end = imp.end_date_time_chooser.date_time();
-            let updated = imp.current_values().set_end_date_time(&end);
-            imp.update_if_changed(updated);
+        fn on_end_date_time_changed_cb(&self) {
+            let end = self.end_date_time_chooser.date_time();
+            let updated = self.current_values().set_end_date_time(&end);
+            self.update_if_changed(updated);
         }
 
-        #[template_callback]
         fn on_number_of_occurrences_changed_cb(&self) {
             let count = self.number_of_occurrences_row.value() as i32;
             let updated = self.current_values().set_recurrence_count(count as u32);
             self.update_from_event_schedule(updated);
         }
 
-        #[template_callback]
         fn on_until_date_changed_cb(&self) {
             let until = self.until_date_row.date();
             let updated = self.current_values().set_recurrence_until(&until);
@@ -344,39 +311,7 @@ mod imp {
             active.as_deref() == Some("all-day")
         }
 
-        fn handlers(&self) -> &TemplateHandlers {
-            self.handlers.get().expect("found in constructed()")
-        }
-
-        fn block_date_signals(&self) {
-            let handlers = self.handlers();
-
-            self.start_date_row.block_signal(&handlers.start_date);
-            self.end_date_row.block_signal(&handlers.end_date);
-
-            self.start_date_time_chooser.block_signal(&handlers.start_date_time);
-            self.end_date_time_chooser.block_signal(&handlers.end_date_time);
-        }
-
-        fn unblock_date_signals(&self) {
-            let handlers = self.handlers();
-
-            self.end_date_time_chooser.unblock_signal(&handlers.end_date_time);
-            self.start_date_time_chooser.unblock_signal(&handlers.start_date_time);
-
-            self.end_date_row.unblock_signal(&handlers.end_date);
-            self.start_date_row.unblock_signal(&handlers.start_date);
-        }
-
         fn update_widgets(&self, state: &WidgetState) {
-            let schedule_type_handler = self.schedule_type_handler.get().expect("connected in constructed()");
-            let handlers = self.handlers();
-
-            self.schedule_type_stack.block_signal(schedule_type_handler);
-            self.number_of_occurrences_row.block_signal(&handlers.number_of_occurrences);
-            self.until_date_row.block_signal(&handlers.until_date);
-            self.block_date_signals();
-
             self.schedule_type_stack
                 .set_visible_child_name(if state.schedule_type_all_day { "all-day" } else { "time-slot" });
 
@@ -412,17 +347,12 @@ mod imp {
             }
             self.number_of_occurrences_row
                 .set_visible(state.recurrence.number_of_occurrences_visible);
-
-            self.unblock_date_signals();
-            self.until_date_row.unblock_signal(&handlers.until_date);
-            self.number_of_occurrences_row.unblock_signal(&handlers.number_of_occurrences);
-            self.schedule_type_stack.unblock_signal(schedule_type_handler);
         }
 
         /// Recomputes and sets the widget state.  Assumes self.values has already been updated.
         fn refresh(&self) {
             let state = widget_state_from_values(&self.current_values());
-            self.update_widgets(&state);
+            self.handlers.while_blocked(|| self.update_widgets(&state));
         }
 
         /// Updates the widgets, and the current values, from the specified ones.
@@ -461,7 +391,7 @@ mod imp {
 
         /// For the handlers of the date rows and choosers: update_widgets() sets them again, and as
         /// Rust objects their nested "notify" restarts the emission that called the handler (see
-        /// gcal_template_handler_id()). The second run finds nothing to change and stops here.
+        /// `BlockableHandlers`). The second run finds nothing to change and stops here.
         fn update_if_changed(&self, values: GcalEventSchedule) {
             if same_schedule(&self.current_values(), &values) {
                 return;
@@ -522,24 +452,24 @@ mod imp {
             let obj = self.obj();
             let context = gcal_default_application().context();
 
-            let handlers = TemplateHandlers {
-                start_date: gcal_template_handler_id(&*self.start_date_row, "notify::date"),
-                end_date: gcal_template_handler_id(&*self.end_date_row, "notify::date"),
-                start_date_time: gcal_template_handler_id(&*self.start_date_time_chooser, "notify::date-time"),
-                end_date_time: gcal_template_handler_id(&*self.end_date_time_chooser, "notify::date-time"),
-                number_of_occurrences: gcal_template_handler_id(&*self.number_of_occurrences_row, "notify::value"),
-                until_date: gcal_template_handler_id(&*self.until_date_row, "notify::date"),
+            let connect = |widget: &gtk::Widget, property: &str, callback: fn(&Self)| {
+                let handler = widget.connect_notify_local(
+                    Some(property),
+                    glib::clone!(
+                        #[weak(rename_to = this)]
+                        self,
+                        move |_, _| callback(&this)
+                    ),
+                );
+                self.handlers.add(widget, handler);
             };
-            if self.handlers.set(handlers).is_err() {
-                unreachable!("constructed once");
-            }
-
-            let handler = self.schedule_type_stack.connect_visible_child_name_notify(glib::clone!(
-                #[weak]
-                obj,
-                move |_| obj.imp().on_schedule_type_changed_cb()
-            ));
-            self.schedule_type_handler.set(handler).expect("constructed once");
+            connect(self.start_date_row.upcast_ref(), "date", Self::on_start_date_changed_cb);
+            connect(self.end_date_row.upcast_ref(), "date", Self::on_end_date_changed_cb);
+            connect(self.start_date_time_chooser.upcast_ref(), "date-time", Self::on_start_date_time_changed_cb);
+            connect(self.end_date_time_chooser.upcast_ref(), "date-time", Self::on_end_date_time_changed_cb);
+            connect(self.number_of_occurrences_row.upcast_ref(), "value", Self::on_number_of_occurrences_changed_cb);
+            connect(self.until_date_row.upcast_ref(), "date", Self::on_until_date_changed_cb);
+            connect(self.schedule_type_stack.upcast_ref(), "visible-child-name", Self::on_schedule_type_changed_cb);
 
             // g_signal_connect_object(): the closure is invalidated with the section.
             context.connect_closure(

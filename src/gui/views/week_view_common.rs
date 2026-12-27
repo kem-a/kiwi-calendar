@@ -24,16 +24,16 @@ use crate::utils::utils::{gcal_aligned, GCAL_N_WEEKDAYS};
 
 const G_TIME_SPAN_DAY: i64 = 86_400_000_000;
 
-/// The column of `today` in the week starting at `week_start`, -1 outside it.
-pub fn gcal_week_view_common_today_column(today: &glib::DateTime, week_start: &glib::DateTime) -> i32 {
+/// The column of `today` in the week starting at `week_start`, `None` outside it.
+pub fn gcal_week_view_common_today_column(today: &glib::DateTime, week_start: &glib::DateTime) -> Option<i32> {
     let days_diff = (today.difference(week_start).as_microseconds() / G_TIME_SPAN_DAY) as i32;
 
     // Today is out of range
     if today < week_start || days_diff >= GCAL_N_WEEKDAYS {
-        return -1;
+        return None;
     }
 
-    days_diff
+    Some(days_diff)
 }
 
 /// Draws the hour (and half-hour) lines of the week view.
@@ -100,13 +100,13 @@ mod tests {
         let week_start = glib::DateTime::from_utc(2025, 3, 2, 0, 0, 0.0).unwrap();
         let at = |day: i32, hour: i32| week_start.add_days(day).unwrap().add_hours(hour).unwrap();
 
-        assert_eq!(gcal_week_view_common_today_column(&at(0, 0), &week_start), 0);
-        assert_eq!(gcal_week_view_common_today_column(&at(3, 12), &week_start), 3);
-        assert_eq!(gcal_week_view_common_today_column(&at(6, 23), &week_start), 6);
+        assert_eq!(gcal_week_view_common_today_column(&at(0, 0), &week_start), Some(0));
+        assert_eq!(gcal_week_view_common_today_column(&at(3, 12), &week_start), Some(3));
+        assert_eq!(gcal_week_view_common_today_column(&at(6, 23), &week_start), Some(6));
 
         // The day after the week and the day before it are outside
-        assert_eq!(gcal_week_view_common_today_column(&at(7, 0), &week_start), -1);
-        assert_eq!(gcal_week_view_common_today_column(&at(7, 12), &week_start), -1);
-        assert_eq!(gcal_week_view_common_today_column(&at(-1, 12), &week_start), -1);
+        assert_eq!(gcal_week_view_common_today_column(&at(7, 0), &week_start), None);
+        assert_eq!(gcal_week_view_common_today_column(&at(7, 12), &week_start), None);
+        assert_eq!(gcal_week_view_common_today_column(&at(-1, 12), &week_start), None);
     }
 }

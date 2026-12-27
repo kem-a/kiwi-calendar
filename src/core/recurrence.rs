@@ -51,7 +51,8 @@ pub enum GcalRecurrenceLimitType {
 }
 
 /// Values match `ECalObjModType`, so `as i32` converts to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
+#[enum_type(name = "GcalRecurrenceModType")]
 #[repr(i32)]
 pub enum GcalRecurrenceModType {
     #[default]
@@ -59,18 +60,6 @@ pub enum GcalRecurrenceModType {
     ThisOnly = eds::ffi::E_CAL_OBJ_MOD_THIS as i32,
     ThisAndFuture = eds::ffi::E_CAL_OBJ_MOD_THIS_AND_FUTURE as i32,
     All = eds::ffi::E_CAL_OBJ_MOD_ALL as i32,
-}
-
-/// The reverse of `as i32`, for signals that carry the mod type as a C int.
-impl TryFrom<i32> for GcalRecurrenceModType {
-    type Error = i32;
-
-    fn try_from(value: i32) -> Result<Self, Self::Error> {
-        [Self::None, Self::ThisOnly, Self::ThisAndFuture, Self::All]
-            .into_iter()
-            .find(|mod_type| *mod_type as i32 == value)
-            .ok_or(value)
-    }
 }
 
 /// The anonymous `limit` struct of `struct _GcalRecurrence`.

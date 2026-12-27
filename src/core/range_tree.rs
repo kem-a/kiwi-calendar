@@ -27,9 +27,8 @@
 //! to each entry and drops it on removal, which replaces the C destroy notify.
 
 use std::cell::RefCell;
-use std::fmt::Write;
+use std::cmp::Ordering;
 use std::rc::Rc;
-
 
 use crate::core::range::{GcalRange, GcalRangeOverlap, GcalRangePosition};
 
@@ -161,14 +160,10 @@ fn insert<T: Clone + PartialEq>(n: Option<Box<Node<T>>>, range: &GcalRange, data
         return node_new(range, data);
     };
 
-    let result = range.compare(&n.range);
-
-    if result < 0 {
-        n.left = Some(insert(n.left.take(), range, data));
-    } else if result > 0 {
-        n.right = Some(insert(n.right.take(), range, data));
-    } else {
-        return hit_node(n, data);
+    match range.compare(&n.range) {
+        Ordering::Less => n.left = Some(insert(n.left.take(), range, data)),
+        Ordering::Greater => n.right = Some(insert(n.right.take(), range, data)),
+        Ordering::Equal => return hit_node(n, data),
     }
 
     rebalance(n)
@@ -293,30 +288,9 @@ fn skip_or_stop(entry_range: &GcalRange, range: &GcalRange) -> Option<bool> {
     None
 }
 
-fn recursively_print_node_to_string<T: Clone + PartialEq>(n: &Option<Box<Node<T>>>, string: &mut String, depth: i64) {
-    for _ in 0..depth * 2 {
-        string.push_str("  ");
-    }
-
-    let Some(n) = n else {
-        string.push_str("(null)\n");
-        return;
-    };
-
-    let _ = writeln!(string, "Node {} (hits: {})", n.range, n.hits);
-
-    recursively_print_node_to_string(&n.left, string, depth + 1);
-    recursively_print_node_to_string(&n.right, string, depth + 1);
-}
-
 impl<T: Clone + PartialEq> GcalRangeTree<T> {
     pub fn new() -> GcalRangeTree<T> {
         GcalRangeTree::default()
-    }
-
-    /// As in C, the returned tree is a new, empty tree. Use `clone()` to share `self`.
-    pub fn copy(&self) -> GcalRangeTree<T> {
-        GcalRangeTree::new()
     }
 
     /// Adds the range into `self`, and attaches `data` to it. It is possible to have
@@ -331,23 +305,6 @@ impl<T: Clone + PartialEq> GcalRangeTree<T> {
     pub fn remove_range(&self, range: &GcalRange, data: &T) {
         let mut root = self.0.borrow_mut();
         *root = remove_node(root.take(), range, data);
-    }
-
-    /// Removes the first instance of `data` found in the range tree.
-    pub fn remove_data(&self, data: &T) {
-        let mut found = None;
-
-        self.traverse(GTraverseType::InOrder, |range, entry| {
-            if entry == data {
-                found = Some(range.clone());
-                return GCAL_TRAVERSE_STOP;
-            }
-            GCAL_TRAVERSE_CONTINUE
-        });
-
-        if let Some(range) = found {
-            self.remove_range(&range, data);
-        }
     }
 
     /// Traverses `self` calling `func` according to `type_`. `func` returns
@@ -417,15 +374,6 @@ impl<T: Clone + PartialEq> GcalRangeTree<T> {
 
         counter
     }
-
-    /// Prints `self`. This is only useful for debugging purposes. There are no guarantees
-    /// about the format, except that it's human-readable.
-    pub fn print(&self) {
-        let mut string = String::new();
-        recursively_print_node_to_string(&self.0.borrow(), &mut string, 0);
-
-        glib::g_print!("{}", string);
-    }
 }
 
 #[cfg(test)]
@@ -438,7 +386,7 @@ mod tests {
         let Some(n) = n else { return (0, 0) };
         let (left_height, left_entries) = check(&n.left, last);
         if let Some(last) = last {
-            assert!(last.compare(&n.range) < 0);
+            assert!(last.compare(&n.range) == Ordering::Less);
         }
         *last = Some(n.range.clone());
         let (right_height, right_entries) = check(&n.right, last);

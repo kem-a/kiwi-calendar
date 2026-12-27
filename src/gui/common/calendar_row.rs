@@ -18,7 +18,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -65,35 +64,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalCalendarRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![glib::ParamSpecObject::builder::<GcalCalendar>("calendar")
-                    .nick("Calendar")
-                    .blurb("Calendar")
-                    .construct_only()
-                    .explicit_notify()
-                    .build()]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "calendar" => self.calendar.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "calendar" => {
-                    assert!(self.calendar.borrow().is_none());
-                    self.set_calendar(value.get::<Option<GcalCalendar>>().unwrap());
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn dispose(&self) {
             if let (Some(calendar), Some(handler)) = (self.calendar.borrow().as_ref(), self.visible_handler.take()) {
                 calendar.disconnect(handler);
@@ -120,11 +90,7 @@ mod imp {
             }
         }
 
-        fn set_calendar(&self, calendar: Option<GcalCalendar>) {
-            let Some(calendar) = calendar else {
-                glib::g_critical!(G_LOG_DOMAIN, "set_calendar: assertion 'GCAL_IS_CALENDAR (calendar)' failed");
-                return;
-            };
+        pub(super) fn set_calendar(&self, calendar: &GcalCalendar) {
             let obj = self.obj();
 
             self.calendar.replace(Some(calendar.clone()));
@@ -160,7 +126,9 @@ glib::wrapper! {
 
 impl GcalCalendarRow {
     pub fn new(calendar: &GcalCalendar) -> GcalCalendarRow {
-        glib::Object::builder().property("calendar", calendar).build()
+        let row: GcalCalendarRow = glib::Object::new();
+        row.imp().set_calendar(calendar);
+        row
     }
 
     pub fn calendar(&self) -> GcalCalendar {
@@ -189,9 +157,5 @@ impl GcalCalendarRow {
 
     pub fn add_header_class(&self) {
         self.imp().header_box.add_css_class("header");
-    }
-
-    pub fn remove_header_class(&self) {
-        self.imp().header_box.remove_css_class("header");
     }
 }

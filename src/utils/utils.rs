@@ -24,6 +24,7 @@ use std::ffi::CStr;
 
 use adw::prelude::*;
 use eds::prelude::*;
+use glib::translate::{ToGlibPtr, from_glib_full};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene, gsk};
 
@@ -41,7 +42,6 @@ const G_LOG_DOMAIN: &str = "Utils";
 
 pub const GCAL_N_WEEKDAYS: i32 = 7;
 pub const GCAL_MINUTES_PER_DAY: i32 = 1440;
-pub const GCAL_MAX_MINUTES: i32 = GCAL_N_WEEKDAYS * GCAL_MINUTES_PER_DAY;
 
 /// `GCAL_ALIGNED`: rounds to the pixel center.
 pub fn gcal_aligned(x: f64) -> f64 {
@@ -60,9 +60,6 @@ pub fn gcal_default_application() -> GcalApplication {
         .downcast::<GcalApplication>()
         .expect("the default GApplication is not a GcalApplication")
 }
-
-/// `GcalAskRecurrenceCallback`: receives `GcalRecurrenceModType::None` on cancel.
-pub type GcalAskRecurrenceCallback = Box<dyn FnOnce(&GcalEvent, GcalRecurrenceModType)>;
 
 // glibc `_NL_ITEM (LC_TIME, index)` items the libc crate does not export.
 const fn nl_time_item(index: libc::nl_item) -> libc::nl_item {
@@ -93,9 +90,10 @@ fn langinfo(item: libc::nl_item) -> glib::GString {
     value.to_string_lossy().as_ref().into()
 }
 
-/// `g_strstrip`: removes leading and trailing ASCII whitespace.
-fn g_strstrip(s: &str) -> &str {
-    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
+/// `g_utf8_strup()`, which has no safe binding (`to_uppercase()` ignores the locale).
+pub fn gcal_utf8_strup(s: &str) -> glib::GString {
+    // SAFETY: `s` is valid UTF-8; the result is a newly allocated string.
+    unsafe { from_glib_full(glib::ffi::g_utf8_strup(s.to_glib_none().0, -1)) }
 }
 
 /// Abbreviated weekday name, `i` from 0 (Sunday) to 6.
@@ -139,7 +137,7 @@ pub fn gcal_util_get_desc_from_component(component: &eds::ECalComponent, joint_c
         };
     }
 
-    desc.map(|desc| g_strstrip(&desc).into())
+    desc.map(|desc| desc.trim_ascii().into())
 }
 
 /// The locale's first weekday, from 1 (Monday) to 7 (Sunday).
@@ -569,7 +567,7 @@ pub fn gcal_util_get_app_timezone_or_local() -> glib::TimeZone {
 }
 
 pub fn gcal_util_is_valid_event_name(event_name: &str) -> bool {
-    !g_strstrip(event_name).is_empty()
+    !event_name.trim_ascii().is_empty()
 }
 
 const SERVICE_NAME_VTABLE: [(&str, &str); 17] = [

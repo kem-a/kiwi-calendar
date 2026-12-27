@@ -244,6 +244,6 @@ fn range_compare() {
         let (range_a, range_b) = ranges_of(case, &utc);
 
         let compare = range_a.compare(&range_b);
-        assert_eq!(compare, case.expected_position as i32, "case {i}");
+        assert_eq!(compare as i32, case.expected_position as i32, "case {i}");
     }
 }

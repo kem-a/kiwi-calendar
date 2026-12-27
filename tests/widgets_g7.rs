@@ -300,7 +300,6 @@ fn import_file_row_without_file() {
     init();
 
     let row = glib::Object::new::<GcalImportFileRow>();
-    assert_eq!(row.property::<Option<gio::File>>("file"), None);
     assert!(row.ical_components().is_empty());
     assert!(row.timezones().is_empty());
 }
@@ -315,7 +314,6 @@ fn import_file_row_loads_events() {
         let sizegroup = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
 
         let row = GcalImportFileRow::new(&file, &sizegroup);
-        assert_eq!(row.property::<Option<gio::File>>("file"), Some(file.clone()));
 
         let loaded = Rc::new(Cell::new(None));
         let l = loaded.clone();
@@ -771,6 +769,54 @@ fn new_online_calendar_page_discovers_sources() {
         button.emit_clicked();
         assert_eq!(switches.borrow().last(), Some(&("calendars".to_owned(), None)));
         assert!(!button.is_sensitive());
+    });
+}
+
+#[gtk::test]
+fn new_online_calendar_page_asks_for_credentials() {
+    init();
+
+    let mut server = GcalSimpleServer::new();
+    server.start();
+    let mut uri = server.uri();
+    eds::e_util_change_uri_component(&mut uri, eds::SOUP_URI_PATH, Some("/secret-area/lf-calendar"));
+    let uri = uri.to_string_partial(glib::UriHideFlags::PASSWORD);
+
+    with_application(|| {
+        let page = glib::Object::new::<GcalNewOnlineCalendarPage>();
+        let entry = address_entry(&page);
+        let button = add_button(&page);
+        let window = adw::Window::builder().content(&page).build();
+        window.present();
+
+        let credentials_dialog = || window.visible_dialog().and_downcast::<adw::AlertDialog>();
+        let respond = |label: &str| {
+            let dialog = credentials_dialog().expect("the credentials dialog");
+            let buttons = dialog_descendants::<gtk::Button>(&dialog);
+            buttons.iter().find(|button| button.label().as_deref() == Some(label)).expect(label).emit_clicked();
+        };
+
+        // Without a password the calendar cannot be added
+        entry.set_text(&uri);
+        entry.emit_activate();
+        assert!(iterate_until(|| credentials_dialog().is_some()));
+        respond("_Cancel");
+        assert!(entry.has_css_class("error"));
+        assert!(iterate_until(|| credentials_dialog().is_none()));
+        assert!(!button.is_sensitive());
+
+        // The dialog can be shown again, and its credentials are used
+        entry.emit_activate();
+        assert!(iterate_until(|| credentials_dialog().is_some()));
+        let rows = dialog_descendants::<adw::EntryRow>(&credentials_dialog().unwrap());
+        rows.iter().find(|row| row.title() == "User").unwrap().set_text("unicorn");
+        rows.iter().find(|row| row.title() == "Password").unwrap().set_text("iamnotahorse");
+        respond("_Connect");
+        assert!(iterate_until(|| button.is_sensitive()));
+        assert!(!entry.has_css_class("error"));
+        assert!(rows.iter().all(|row| row.text().is_empty()));
+
+        window.destroy();
     });
 }
 

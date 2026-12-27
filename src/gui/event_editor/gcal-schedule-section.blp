@@ -22,13 +22,11 @@ template $GcalScheduleSection: $GcalEventEditorSection {
 
         $GcalDateChooserRow start_date_row {
           title: _("Start Date");
-          notify::date => $on_start_date_changed_cb(template) not-swapped;
           editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
         }
 
         $GcalDateChooserRow end_date_row {
           title: _("End Date");
-          notify::date => $on_end_date_changed_cb(template) not-swapped;
           editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
         }
       };
@@ -46,14 +44,12 @@ template $GcalScheduleSection: $GcalEventEditorSection {
         $GcalDateTimeChooser start_date_time_chooser {
           date-label: _("Start Date");
           time-label: _("Start Time");
-          notify::date-time => $on_start_date_time_changed_cb(template) not-swapped;
           editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
         }
 
         $GcalDateTimeChooser end_date_time_chooser {
           date-label: _("End Date");
           time-label: _("End Time");
-          notify::date-time => $on_end_date_time_changed_cb(template) not-swapped;
           editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
         }
       };
@@ -102,12 +98,10 @@ template $GcalScheduleSection: $GcalEventEditorSection {
       visible: false;
       numeric: true;
       adjustment: number_of_occurrences_adjustment;
-      notify::value => $on_number_of_occurrences_changed_cb() swapped;
     }
 
     $GcalDateChooserRow until_date_row {
       title: _("End Repeat Date");
-      notify::date => $on_until_date_changed_cb() swapped;
     }
   }
 }

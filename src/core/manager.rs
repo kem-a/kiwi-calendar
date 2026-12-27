@@ -38,15 +38,26 @@ const G_LOG_DOMAIN: &str = "GcalManager";
 mod imp {
     use super::*;
 
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::GcalManager)]
     pub struct GcalManager {
         /// The calendars we are managing, keyed by source uid (C hashes the ESource with
         /// e_source_hash/e_source_equal, which use the uid).
         pub(super) clients: RefCell<HashMap<glib::GString, GcalCalendar>>,
         pub(super) calendars_model: gio::ListStore,
 
+        #[property(
+            name = "default-calendar",
+            type = Option<GcalCalendar>,
+            get = Self::default_calendar,
+            set = |imp: &Self, calendar: Option<GcalCalendar>| change_default_calendar(&imp.obj(), calendar.as_ref()),
+            nullable,
+        )]
         pub(super) source_registry: RefCell<Option<eds::ESourceRegistry>>,
         pub(super) credentials_prompter: RefCell<Option<eds::ECredentialsPrompter>>,
 
+        // Whether any calendars are being synchronized
+        #[property(name = "synchronizing", type = bool, get = |imp: &Self| imp.clients_synchronizing.get() != 0)]
         pub(super) clients_synchronizing: Cell<i32>,
 
         pub(super) timeline: RefCell<Option<GcalTimeline>>,
@@ -72,45 +83,16 @@ mod imp {
         type ParentType = glib::Object;
     }
 
-    impl ObjectImpl for GcalManager {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The default calendar.
-                    glib::ParamSpecObject::builder::<GcalCalendar>("default-calendar")
-                        .nick("Default calendar")
-                        .blurb("The default calendar")
-                        .build(),
-                    // Whether there are any sources refreshing or not.
-                    glib::ParamSpecBoolean::builder("synchronizing")
-                        .nick("Synchronizing")
-                        .blurb("Whether there are any sources synchronizing or not")
-                        .read_only()
-                        .build(),
-                ]
-            })
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "default-calendar" => {
-                    let calendar = value.get::<Option<GcalCalendar>>().expect("a GcalCalendar");
-                    change_default_calendar(&self.obj(), calendar.as_ref());
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
+    impl GcalManager {
+        fn default_calendar(&self) -> Option<GcalCalendar> {
             let obj = self.obj();
-            match pspec.name() {
-                "default-calendar" => obj.default_calendar().to_value(),
-                "synchronizing" => obj.synchronizing().to_value(),
-                _ => unreachable!(),
-            }
+            let default_source = registry(&obj)?.ref_default_calendar()?;
+            lookup_calendar(&obj, &default_source)
         }
+    }
 
+    #[glib::derived_properties]
+    impl ObjectImpl for GcalManager {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
@@ -513,15 +495,6 @@ impl GcalManager {
         self.imp().calendars_model.clone().upcast()
     }
 
-    pub fn default_calendar(&self) -> Option<GcalCalendar> {
-        let default_source = registry(self)?.ref_default_calendar()?;
-        lookup_calendar(self, &default_source)
-    }
-
-    pub fn set_default_calendar(&self, calendar: &GcalCalendar) {
-        change_default_calendar(self, Some(calendar));
-    }
-
     /// The default timeline of Kiwi Calendar, created by `startup()`.
     pub fn timeline(&self) -> GcalTimeline {
         self.imp().timeline.borrow().clone().expect("GcalManager::startup() not called")
@@ -695,27 +668,6 @@ impl GcalManager {
         }
     }
 
-    /// Adds a new calendar, enabled by default. `color` is a string `gdk::RGBA::parse`
-    /// accepts. Returns the uid of the new source, or `None` on failure.
-    pub fn add_source(&self, name: &str, backend: &str, color: &str) -> Option<glib::GString> {
-        let registry = registry(self)?;
-
-        let source = eds::ESource::new_scratch().ok()?;
-        let extension = source.get_extension::<eds::ESourceCalendar>(eds::E_SOURCE_EXTENSION_CALENDAR);
-
-        extension.set_properties(&[("backend-name", &backend), ("color", &color)]);
-
-        source.set_display_name(name);
-
-        if let Err(error) = registry.commit_source_sync(&source, None) {
-            glib::g_warning!(G_LOG_DOMAIN, "Failed to store calendar configuration: {}", error.message());
-            return None;
-        }
-
-        // The registry's source-added loads it; loading here too gave two calendars
-        source.dup_uid()
-    }
-
     /// Commits `source`.
     pub fn save_source(&self, source: &eds::ESource) {
         let Some(registry) = registry(self) else {
@@ -726,11 +678,6 @@ impl GcalManager {
             // FIXME: Notify the user somehow
             glib::g_warning!(G_LOG_DOMAIN, "Error saving source: {}", error.message());
         }
-    }
-
-    /// Whether any calendars are being synchronized.
-    pub fn synchronizing(&self) -> bool {
-        self.imp().clients_synchronizing.get() != 0
     }
 
     pub fn startup(&self) {

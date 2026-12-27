@@ -131,6 +131,11 @@ cut -f1 "$tmp/map" | grep -vx -- - | sort -u | while read -r pkg; do
                 echo "  Packaging: rebuilt by $packager, recipe at"
                 echo "             https://github.com/pkgforge-dev/archlinux-pkgs-debloated" ;;
         esac
+        if [ "$pkg" = libedataserverui4 ]; then
+            echo "  Changed:   library rebuilt without WebKitGTK (ENABLE_OAUTH2_WEBKITGTK4=OFF) by"
+            echo "             scripts/make-anyimage.sh, from the unmodified release at"
+            echo "             https://download.gnome.org/sources/evolution-data-server/"
+        fi
     } >> "$dest/MANIFEST.txt"
 done
 

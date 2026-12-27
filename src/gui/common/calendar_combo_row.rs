@@ -15,21 +15,11 @@
 // You should have received a copy of the GNU General Public License along
 // with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use std::sync::OnceLock;
-
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::core::calendar::GcalCalendar;
 use crate::gui::common::calendar_row::GcalCalendarRow;
-
-// Keys of the widgets C stores on each list item with g_object_set_data().
-const BOX_KEY: &str = "box";
-const CHECKMARK_KEY: &str = "checkmark";
-// The calendar row of the bound item, removed again on unbind.
-const CALENDAR_ROW_KEY: &str = "gcal-calendar-combo-row-calendar-row";
-// Stands in for g_signal_handlers_disconnect_by_func (row, on_calendar_selected_cb, item).
-const SELECTED_HANDLER_KEY: &str = "gcal-calendar-combo-row-selected-handler";
 
 mod imp {
     use super::*;
@@ -70,12 +60,6 @@ mod imp {
                 .build();
             box_.append(&checkmark);
 
-            // SAFETY: these keys are only read back with the same types below.
-            unsafe {
-                item.set_data(BOX_KEY, box_.clone());
-                item.set_data(CHECKMARK_KEY, checkmark);
-            }
-
             item.set_child(Some(&box_));
         }
 
@@ -87,36 +71,30 @@ mod imp {
         ) {
             let row = this.upcast_ref::<adw::ComboRow>();
 
-            let data = item.item().and_downcast::<GcalCalendar>().unwrap();
+            let calendar = item.item().and_downcast::<GcalCalendar>().unwrap();
+            let box_ = item.child().expect("set in calendar_item_setup_cb").downcast::<gtk::Box>().unwrap();
+            let checkmark = box_.last_child().unwrap();
 
-            // SAFETY: set in calendar_item_setup_cb with these types.
-            let (box_, checkmark) = unsafe {
-                (
-                    item.data::<gtk::Box>(BOX_KEY).unwrap().as_ref().clone(),
-                    item.data::<gtk::Image>(CHECKMARK_KEY).unwrap().as_ref().clone(),
-                )
-            };
-
-            let calendar_row = GcalCalendarRow::new(&data);
-
-            box_.insert_child_after(&calendar_row, None::<&gtk::Widget>);
-            // SAFETY: only read back as a GcalCalendarRow in calendar_item_unbind_cb.
-            unsafe { item.set_data(CALENDAR_ROW_KEY, calendar_row) };
+            let calendar_row = GcalCalendarRow::new(&calendar);
+            box_.prepend(&calendar_row);
 
             let popup = box_.ancestor(gtk::Popover::static_type());
             if popup.is_some_and(|popup| popup.is_ancestor(row)) {
                 box_.set_spacing(0);
                 checkmark.set_visible(true);
 
-                let handler = row.connect_selected_item_notify(glib::clone!(
-                    #[weak]
-                    item,
-                    move |row| on_calendar_selected_cb(row, &item)
-                ));
-                // SAFETY: only read back as a SignalHandlerId in calendar_item_unbind_cb.
-                unsafe { item.set_data(SELECTED_HANDLER_KEY, handler) };
+                // Disconnected when unbinding drops the calendar row
+                row.connect_closure(
+                    "notify::selected-item",
+                    false,
+                    glib::closure_local!(
+                        #[watch]
+                        calendar_row,
+                        move |row: adw::ComboRow, _: glib::ParamSpec| update_checkmark(&row, calendar_row)
+                    ),
+                );
 
-                on_calendar_selected_cb(row, item);
+                update_checkmark(row, &calendar_row);
             } else {
                 box_.set_spacing(6);
                 checkmark.set_visible(false);
@@ -124,62 +102,26 @@ mod imp {
         }
 
         #[template_callback]
-        fn calendar_item_unbind_cb(
-            _factory: &gtk::SignalListItemFactory,
-            item: &gtk::ListItem,
-            this: &super::GcalCalendarComboRow,
-        ) {
-            // SAFETY: set in calendar_item_bind_cb as a SignalHandlerId.
-            if let Some(handler) = unsafe { item.steal_data::<glib::SignalHandlerId>(SELECTED_HANDLER_KEY) } {
-                this.disconnect(handler);
-            }
+        fn calendar_item_unbind_cb(_factory: &gtk::SignalListItemFactory, item: &gtk::ListItem) {
+            let box_ = item.child().and_downcast::<gtk::Box>();
+            let calendar_row = box_.as_ref().and_then(|box_| box_.first_child()).and_downcast::<GcalCalendarRow>();
 
-            // SAFETY: set in calendar_item_bind_cb as a GcalCalendarRow.
-            if let Some(calendar_row) = unsafe { item.steal_data::<GcalCalendarRow>(CALENDAR_ROW_KEY) } {
-                calendar_row.unparent();
+            if let (Some(box_), Some(calendar_row)) = (box_, calendar_row) {
+                box_.remove(&calendar_row);
             }
         }
     }
 
-    fn on_calendar_selected_cb(row: &adw::ComboRow, item: &gtk::ListItem) {
-        // SAFETY: set in calendar_item_setup_cb as a GtkImage.
-        let checkmark = unsafe { item.data::<gtk::Image>(CHECKMARK_KEY).unwrap().as_ref().clone() };
+    /// Shows the checkmark next to `calendar_row` when its calendar is the selected one.
+    fn update_checkmark(row: &adw::ComboRow, calendar_row: &GcalCalendarRow) {
+        let selected = row.selected_item().and_downcast::<GcalCalendar>();
 
-        if row.selected_item() == item.item() {
-            checkmark.set_opacity(1.0);
-        } else {
-            checkmark.set_opacity(0.0);
+        if let Some(checkmark) = calendar_row.next_sibling() {
+            checkmark.set_opacity(if selected == Some(calendar_row.calendar()) { 1.0 } else { 0.0 });
         }
     }
 
     impl ObjectImpl for GcalCalendarComboRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The selected calendar of the combo row.
-                    glib::ParamSpecObject::builder::<GcalCalendar>("calendar")
-                        .nick("Calendar of the combo row")
-                        .blurb("The selected calendar from the combo row")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "calendar" => self.obj().calendar().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "calendar" => self.obj().set_calendar(value.get::<Option<GcalCalendar>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
-        }
     }
 
     impl WidgetImpl for GcalCalendarComboRow {}
@@ -215,7 +157,6 @@ impl GcalCalendarComboRow {
             let aux = model.item(i);
             if aux.as_ref() == calendar.map(|c| c.upcast_ref::<glib::Object>()) {
                 self.set_selected(i);
-                self.notify("calendar");
                 break;
             }
         }

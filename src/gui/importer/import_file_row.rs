@@ -260,38 +260,6 @@ mod imp {
     }
 
     impl ObjectImpl for GcalImportFileRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<gio::File>("file")
-                        .nick("An ICS file")
-                        .blurb("An ICS file")
-                        .construct_only()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "file" => self.file.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "file" => {
-                    assert!(self.file.borrow().is_none());
-                    self.file.replace(value.get().unwrap());
-                    // Without a file C starts importing NULL (criticals); nothing is imported here
-                    self.set_up_file();
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
@@ -317,8 +285,10 @@ glib::wrapper! {
 
 impl GcalImportFileRow {
     pub fn new(file: &gio::File, title_sizegroup: &gtk::SizeGroup) -> GcalImportFileRow {
-        let row = glib::Object::builder::<GcalImportFileRow>().property("file", file).build();
+        let row: GcalImportFileRow = glib::Object::new();
         row.imp().title_sizegroup.replace(Some(title_sizegroup.clone()));
+        row.imp().file.replace(Some(file.clone()));
+        row.imp().set_up_file();
         row
     }
 

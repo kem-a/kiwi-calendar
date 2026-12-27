@@ -42,7 +42,6 @@ const EDS_TESTS: &[&str] = &[
     "eds::t8_calendar_new_connects_to_the_default_calendar",
     "eds::t8_monitor_completes_on_a_visible_calendar",
     "eds::t9_screenshots",
-    "eds::ty_add_source_loads_once",
     "eds::tz_isolation_report",
 ];
 
@@ -473,7 +472,7 @@ mod eds {
         iterate_for(500);
         calendar.set_visible(true);
         iterate_for(500);
-        wait_for("the reloaded calendar", 30, || timeline.is_complete());
+        wait_for("the reloaded calendar", 30, || timeline.complete());
         iterate_for(500);
     }
 
@@ -601,7 +600,7 @@ mod eds {
 
                 let timeline = app.context().manager().timeline();
                 timeline.add_subscriber(&subscriber);
-                wait_for("the timeline", 30, || timeline.is_complete());
+                wait_for("the timeline", 30, || timeline.complete());
                 subscriber
             }
 
@@ -808,7 +807,7 @@ mod eds {
         wait_for("the requested synchronization", 30, || !manager.synchronizing());
 
         // Setting the default calendar to the one it is changes nothing
-        manager.set_default_calendar(&default_calendar);
+        manager.set_default_calendar(Some(&default_calendar));
         assert_eq!(manager.default_calendar(), Some(default_calendar));
     }
 
@@ -1333,18 +1332,18 @@ mod eds {
                 monitor.set_range(Some(&range("1900-01-01T00:00:00Z", "1900-01-02T00:00:00Z")));
 
                 let deadline = std::time::Instant::now() + Duration::from_secs(30);
-                while !monitor.is_complete() && std::time::Instant::now() < deadline {
+                while !monitor.complete() && std::time::Instant::now() < deadline {
                     if !context.iteration(false) {
                         std::thread::sleep(Duration::from_millis(10));
                     }
                 }
-                assert!(monitor.is_complete());
+                assert!(monitor.complete());
                 assert_eq!(monitor.n_items(), 0);
 
                 // A new range restarts the view
                 monitor.set_range(Some(&range("1900-02-01T00:00:00Z", "1900-02-02T00:00:00Z")));
                 let deadline = std::time::Instant::now() + Duration::from_secs(30);
-                while !monitor.is_complete() && std::time::Instant::now() < deadline {
+                while !monitor.complete() && std::time::Instant::now() < deadline {
                     if !context.iteration(false) {
                         std::thread::sleep(Duration::from_millis(10));
                     }
@@ -1480,53 +1479,6 @@ mod eds {
         println!("agenda after the screenshot: {}", state());
 
         window.destroy();
-        subscriber.unsubscribe(&app);
-    }
-
-    /*
-     * GcalManager::add_source(), which nothing in the application calls
-     */
-
-    // C loaded the source in add_source() and again on the registry's source-added, so the
-    // calendar was listed twice and its events showed twice. Runs late so the other tests see
-    // clean models.
-    #[gtk::test]
-    #[ignore = "runs on a private D-Bus session bus through isolated_eds"]
-    fn ty_add_source_loads_once() {
-        if !init() {
-            return;
-        }
-
-        let app = application();
-        let manager = app.context().manager();
-        let calendars_added = Rc::new(Cell::new(0));
-        let c = calendars_added.clone();
-        let handler = manager.connect_calendar_added(move |_, _| c.set(c.get() + 1));
-        let subscriber = TestSubscriber::new(&app, &local_range(&local(2030, 6, 1, 0, 0), &local(2030, 7, 1, 0, 0)));
-
-        let uid = manager.add_source("Kiwi Twice", "local", "#3584e4").expect("a new source").to_string();
-        wait_for("the calendar", 30, || calendar_by_id(&app, &uid).is_some());
-        iterate_for(2000);
-        let listed = || calendar_ids(&manager.calendars_model()).iter().filter(|id| **id == uid).count();
-        println!("add_source: calendar-added {} times, listed {} times", calendars_added.get(), listed());
-        assert_eq!(calendars_added.get(), 1);
-        assert_eq!(listed(), 1);
-        let calendar = calendar_by_id(&app, &uid).unwrap();
-        assert_eq!(calendar.name().as_deref(), Some("Kiwi Twice"));
-
-        manager.create_event(&new_event(&calendar, "Kiwi twice", &local(2030, 6, 3, 10, 0), &local(2030, 6, 3, 11, 0)));
-        wait_for("the event", 30, || subscriber.named("Kiwi twice").len() == 1);
-        iterate_for(1000);
-        assert_eq!(subscriber.named("Kiwi twice").len(), 1);
-
-        calendar.source().remove_sync(gio::Cancellable::NONE).unwrap();
-        wait_for("the removed calendar", 30, || calendar_by_id(&app, &uid).is_none());
-        iterate_for(1000);
-        println!("after removal: listed {} times, events {}", listed(), subscriber.describe());
-        assert_eq!(listed(), 0);
-        assert!(subscriber.named("Kiwi twice").is_empty());
-
-        manager.disconnect(handler);
         subscriber.unsubscribe(&app);
     }
 

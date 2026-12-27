@@ -54,11 +54,6 @@ const MONTH_NAMES: [&str; 12] = [
  * Auxiliary methods
  */
 
-/// `g_strstrip`: removes leading and trailing ASCII whitespace.
-fn g_strstrip(s: &str) -> &str {
-    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
-}
-
 /// Whether a GtkLabel can show `markup`: Pango markup, plus the `<a>` links GtkLabel handles
 /// itself (an href, and optionally a title and class).
 fn is_label_markup(markup: &str) -> bool {
@@ -351,7 +346,7 @@ mod imp {
 
             let event = popover.imp().event.borrow().clone().expect("GcalEventPopover has an event");
             let location = event.location();
-            let location = g_strstrip(&location);
+            let location = location.trim_ascii();
 
             let uri = format!("maps:q={location}");
             debug_assert!(glib::Uri::is_valid(&uri, glib::UriFlags::NONE).is_ok());
@@ -441,7 +436,7 @@ mod imp {
         fn set_up_location_label(&self) {
             let event = self.event.borrow().clone().expect("GcalEventPopover has an event");
             let location = event.location();
-            let location = g_strstrip(&location);
+            let location = location.trim_ascii();
             // The location is plain text
             let mut markup = glib::markup_escape_text(location).to_string();
 
@@ -460,7 +455,7 @@ mod imp {
         fn set_up_description_label(&self) {
             let event = self.event.borrow().clone().expect("GcalEventPopover has an event");
             let (description, meeting_url) = gcal_util_extract_meeting_url(Some(&event.description()));
-            let description = g_strstrip(description.as_deref().unwrap_or(""));
+            let description = description.as_deref().unwrap_or("").trim_ascii();
 
             if let Some(meeting_url) = meeting_url {
                 self.add_meeting(&meeting_url);
@@ -478,7 +473,7 @@ mod imp {
             self.description_scrolled_window.set_visible(!string.is_empty());
         }
 
-        fn set_event_internal(&self, event: &GcalEvent) {
+        pub(super) fn set_event_internal(&self, event: &GcalEvent) {
             self.event.replace(Some(event.clone()));
 
             self.summary_label.set_label(&event.summary());
@@ -533,40 +528,6 @@ mod imp {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| vec![Signal::builder("edit").run_last().build()])
-        }
-
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                // The event this popover represents.
-                vec![
-                    glib::ParamSpecObject::builder::<GcalEvent>("event")
-                        .nick("Event")
-                        .blurb("The event this popover represents")
-                        .construct_only()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "event" => self.event.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "event" => {
-                    debug_assert!(self.event.borrow().is_none());
-                    // GObject also sets the default (NULL) when no event is given
-                    if let Some(event) = value.get::<Option<GcalEvent>>().unwrap() {
-                        self.set_event_internal(&event);
-                    }
-                }
-                _ => unreachable!(),
-            }
         }
 
         fn constructed(&self) {
@@ -628,7 +589,9 @@ fn on_join_meeting_cb(_meeting_row: &GcalMeetingRow, url: &str, popover: &GcalEv
 
 impl GcalEventPopover {
     pub fn new(event: &GcalEvent) -> GcalEventPopover {
-        glib::Object::builder().property("event", event).build()
+        let popover: GcalEventPopover = glib::Object::new();
+        popover.imp().set_event_internal(event);
+        popover
     }
 
     /// "edit": the user asked to edit the event.

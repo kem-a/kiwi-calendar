@@ -18,7 +18,6 @@
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use crate::core::event::GcalEvent;
 use crate::core::event_organizer::GcalEventOrganizer;
@@ -29,17 +28,15 @@ use crate::gui::event_editor::organizer_row::GcalOrganizerRow;
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-attendees-section.ui")]
+    #[properties(wrapper_type = super::GcalAttendeesSection)]
     pub struct GcalAttendeesSection {
         // Both belong to the event in C (not owned).
+        #[property(get, set, nullable)]
         pub(super) organizer: RefCell<Option<GcalEventOrganizer>>,
+        #[property(get)]
         pub(super) attendees: RefCell<Option<gio::ListModel>>,
-
-        // Bound as in C, never read.
-        #[allow(dead_code)]
-        #[template_child]
-        pub(super) summary_row: TemplateChild<adw::ActionRow>,
     }
 
     #[glib::object_subclass]
@@ -60,38 +57,8 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for GcalAttendeesSection {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // ListStore of #GcalEventAttendee.
-                    // Passed to the summary rows #GcalAttendeeSummaryRow.
-                    glib::ParamSpecObject::builder::<gio::ListModel>("attendees").read_only().build(),
-                    // Organizer of the event.
-                    // #GcalOrganizerRow binds to this property.
-                    glib::ParamSpecObject::builder::<GcalEventOrganizer>("organizer").build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "attendees" => self.attendees.borrow().to_value(),
-                "organizer" => self.organizer.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "organizer" => {
-                    self.organizer.replace(value.get().expect("a GcalEventOrganizer"));
-                }
-                _ => unreachable!(),
-            }
-        }
-    }
+    #[glib::derived_properties]
+    impl ObjectImpl for GcalAttendeesSection {}
 
     impl WidgetImpl for GcalAttendeesSection {}
     impl PreferencesGroupImpl for GcalAttendeesSection {}

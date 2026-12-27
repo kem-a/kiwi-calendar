@@ -19,7 +19,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::gdk;
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use crate::core::event_organizer::GcalEventOrganizer;
 use crate::utils::utils::gcal_util_get_email_from_mailto_uri;
@@ -27,10 +26,12 @@ use crate::utils::utils::gcal_util_get_email_from_mailto_uri;
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-organizer-row.ui")]
+    #[properties(wrapper_type = super::GcalOrganizerRow)]
     pub struct GcalOrganizerRow {
         // C keeps the organizer without a reference; Rust holds one.
+        #[property(get, set, nullable)]
         pub(super) organizer: RefCell<Option<GcalEventOrganizer>>,
 
         #[template_child]
@@ -96,33 +97,8 @@ mod imp {
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalOrganizerRow {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                // GcalOrganizerRow:organizer
-                //
-                // The #GcalEventOrganizer of the event for which the row is displayed.
-                vec![glib::ParamSpecObject::builder::<GcalEventOrganizer>("organizer").build()]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "organizer" => self.organizer.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "organizer" => {
-                    self.organizer.replace(value.get().expect("a GcalEventOrganizer"));
-                }
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 

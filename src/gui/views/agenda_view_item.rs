@@ -18,7 +18,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::RefCell;
-use std::sync::OnceLock;
 
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -28,8 +27,11 @@ use crate::core::event::GcalEvent;
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Default, glib::Properties)]
+    #[properties(wrapper_type = super::GcalAgendaViewItem)]
     pub struct GcalAgendaViewItem {
+        // The event the item presents in the agenda view
+        #[property(get, set = Self::set_event, explicit_notify, nullable)]
         pub(super) event: RefCell<Option<GcalEvent>>,
     }
 
@@ -40,29 +42,17 @@ mod imp {
         type ParentType = glib::Object;
     }
 
+    impl GcalAgendaViewItem {
+        fn set_event(&self, event: Option<GcalEvent>) {
+            if *self.event.borrow() != event {
+                self.event.replace(event);
+                self.obj().notify_event();
+            }
+        }
+    }
+
+    #[glib::derived_properties]
     impl ObjectImpl for GcalAgendaViewItem {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                // The event that will be presented by the item's row.
-                vec![glib::ParamSpecObject::builder::<GcalEvent>("event").explicit_notify().build()]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "event" => self.obj().event().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "event" => self.obj().set_event(value.get::<Option<GcalEvent>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
-        }
-
         fn dispose(&self) {
             self.event.replace(None);
         }
@@ -76,23 +66,6 @@ glib::wrapper! {
 impl GcalAgendaViewItem {
     pub fn new() -> GcalAgendaViewItem {
         glib::Object::new()
-    }
-
-    /// Gets the event the item presents in the agenda view.
-    pub fn event(&self) -> Option<GcalEvent> {
-        self.imp().event.borrow().clone()
-    }
-
-    /// Sets the event the item will present in the agenda view.
-    pub fn set_event(&self, event: Option<&GcalEvent>) {
-        let imp = self.imp();
-
-        if imp.event.borrow().as_ref() == event {
-            return;
-        }
-
-        imp.event.replace(event.cloned());
-        self.notify("event");
     }
 }
 

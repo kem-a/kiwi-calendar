@@ -41,10 +41,24 @@ mod imp {
 
         // Whether the day has a dot or not. If the day has a dot, the label will be excentered
         // to leave room for the dot, it will be centered otherwise.
-        #[property(name = "has-dot", get = Self::has_dot, set = Self::set_has_dot, explicit_notify, nick = "Has dot", blurb = "Whether the day has a dot or not")]
+        #[property(
+            name = "has-dot",
+            get = Self::has_dot,
+            set = Self::set_has_dot,
+            explicit_notify,
+            nick = "Has dot",
+            blurb = "Whether the day has a dot or not",
+        )]
         has_dot: PhantomData<bool>,
         // Whether the dot is visible or not. There will be no visible dot if "has-dot" is false.
-        #[property(name = "dot-visible", get = Self::dot_visible, set = Self::set_dot_visible, explicit_notify, nick = "Dot visible", blurb = "Whether the dot is visible or not")]
+        #[property(
+            name = "dot-visible",
+            get = Self::dot_visible,
+            set = Self::set_dot_visible,
+            explicit_notify,
+            nick = "Dot visible",
+            blurb = "Whether the dot is visible or not",
+        )]
         dot_visible: PhantomData<bool>,
     }
 

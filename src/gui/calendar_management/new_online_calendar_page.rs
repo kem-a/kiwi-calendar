@@ -4,9 +4,6 @@
 // SPDX-FileCopyrightText: 2019 Georges Basile Stavracas Neto <georges.stavracas@gmail.com>
 // SPDX-FileCopyrightText: 2026 The GNOME Calendar authors
 
-// AdwMessageDialog (credentials_dialog) is deprecated; the blueprint still uses it.
-#![allow(deprecated)]
-
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
@@ -55,15 +52,11 @@ mod imp {
         pub(super) calendar_address_entry: TemplateChild<gtk::Entry>,
         pub(super) calendar_address_entry_state: Cell<EntryState>,
         #[template_child]
-        pub(super) credentials_dialog: TemplateChild<adw::MessageDialog>,
+        pub(super) credentials_dialog: TemplateChild<adw::AlertDialog>,
         #[template_child]
         pub(super) credentials_password_entry: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
         pub(super) credentials_user_entry: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub(super) web_sources_listbox: TemplateChild<gtk::ListBox>,
-        #[template_child]
-        pub(super) web_sources_revealer: TemplateChild<gtk::Revealer>,
 
         pub(super) calendar_address_id: RefCell<Option<glib::SourceId>>,
         // NULL in C until sources are found; an empty array is valid
@@ -204,9 +197,7 @@ mod imp {
                     if error.matches(GcalSourceDiscovererError::Unauthorized) {
                         glib::g_debug!(G_LOG_DOMAIN, "Unauthorized, asking for credentials...");
 
-                        let root = self.obj().root().and_downcast::<gtk::Window>();
-                        self.credentials_dialog.set_transient_for(root.as_ref());
-                        self.credentials_dialog.present();
+                        self.credentials_dialog.present(Some(&*self.obj()));
                     }
                     // If the operation was cancelled by the user, no error message
                     // or error style class will be applied
@@ -297,7 +288,7 @@ mod imp {
 
         #[template_callback]
         fn on_credentials_dialog_response_cb(
-            _dialog: &adw::MessageDialog,
+            _dialog: &adw::AlertDialog,
             response: &str,
             this: &super::GcalNewOnlineCalendarPage,
         ) {

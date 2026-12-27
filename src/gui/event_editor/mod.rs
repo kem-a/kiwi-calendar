@@ -4,7 +4,6 @@ pub mod attendee_row;
 pub mod attendee_summary_row;
 pub mod attendees_section;
 pub mod date_chooser_row;
-pub mod date_selector;
 pub mod date_time_chooser;
 pub mod event_editor_dialog;
 pub mod event_editor_section;

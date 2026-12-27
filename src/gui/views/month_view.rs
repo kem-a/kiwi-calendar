@@ -24,7 +24,6 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene};
 
@@ -43,8 +42,8 @@ use crate::utils::date_time_utils::{
 };
 use crate::utils::gui_utils::gcal_create_drop_target_widget;
 use crate::utils::utils::{
-    gcal_default_application, gcal_nth_weekday, gcal_util_ask_recurrence_modification_type, gcal_util_get_weekday,
-    GCAL_N_WEEKDAYS,
+    gcal_default_application, gcal_nth_weekday, gcal_utf8_strup, gcal_util_ask_recurrence_modification_type,
+    gcal_util_get_weekday, GCAL_N_WEEKDAYS,
 };
 
 const N_PAGES: u32 = 3;
@@ -52,12 +51,6 @@ const CELL_ACTIVATED_OFFSET: f64 = 18.0;
 
 // N_PAGES must be an odd number
 const _: () = assert!(N_PAGES % 2 != 0);
-
-/// `g_utf8_strup()`, which has no safe binding (`to_uppercase()` ignores the locale).
-fn utf8_strup(s: &str) -> glib::GString {
-    // SAFETY: g_utf8_strup returns a newly allocated string.
-    unsafe { from_glib_full(glib::ffi::g_utf8_strup(s.to_glib_none().0, -1)) }
-}
 
 /// The C `CLAMP` macro: tests the upper bound first and never fails, unlike `f64::clamp`.
 fn c_clamp(x: f64, low: f64, high: f64) -> f64 {
@@ -247,7 +240,12 @@ mod imp {
         // C connects with g_signal_connect_object()
         pub(super) settings_changed_handler: RefCell<Option<(gio::Settings, glib::SignalHandlerId)>>,
 
-        #[property(name = "active-date", get = Self::active_date, set = Self::set_active_date, override_interface = GcalView)]
+        #[property(
+            name = "active-date",
+            get = Self::active_date,
+            set = Self::set_active_date,
+            override_interface = GcalView,
+        )]
         active_date: PhantomData<Option<glib::DateTime>>,
         #[property(name = "time-direction", get = Self::time_direction, override_interface = GcalView)]
         time_direction: PhantomData<gtk::Orientation>,
@@ -716,7 +714,7 @@ mod imp {
             let first_weekday = context.week_start_day() as i32;
 
             for (i, label) in self.weekday_labels().iter().enumerate() {
-                let weekday_name = utf8_strup(&gcal_util_get_weekday((i as i32 + first_weekday) % GCAL_N_WEEKDAYS));
+                let weekday_name = gcal_utf8_strup(&gcal_util_get_weekday((i as i32 + first_weekday) % GCAL_N_WEEKDAYS));
 
                 label.set_label(&weekday_name);
             }

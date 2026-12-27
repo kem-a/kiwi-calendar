@@ -27,9 +27,6 @@ use crate::gui::calendar_management::edit_calendar_page::GcalEditCalendarPage;
 use crate::gui::calendar_management::new_local_calendar_page::GcalNewLocalCalendarPage;
 use crate::gui::calendar_management::new_online_calendar_page::GcalNewOnlineCalendarPage;
 
-/// `GCAL_RESPONSE_REMOVE_SOURCE`.
-pub const GCAL_RESPONSE_REMOVE_SOURCE: i32 = 2;
-
 mod imp {
     use super::*;
 

@@ -452,7 +452,7 @@ mod imp {
         pub(super) fn set_range(&self, range: Option<&GcalRange>) {
             let changed = match (self.range.borrow().as_ref(), range) {
                 (None, None) => false,
-                (Some(old), Some(range)) => old.compare(range) != 0,
+                (Some(old), Some(range)) => old.compare(range).is_ne(),
                 _ => true,
             };
 
@@ -460,8 +460,6 @@ mod imp {
                 self.range.replace(range.cloned());
 
                 self.update_header();
-
-                self.obj().notify("range");
             }
         }
     }
@@ -473,33 +471,6 @@ mod imp {
                 // Emitted when the user clicks 'Edit event' button.
                 vec![Signal::builder("edit-event").param_types([GcalEvent::static_type()]).run_last().build()]
             })
-        }
-
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                // The range of the new event. C declares it as a GDateTime by mistake.
-                vec![
-                    glib::ParamSpecBoxed::builder::<GcalRange>("range")
-                        .nick("Range of the new event")
-                        .blurb("The range of the new event")
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "range" => self.range.borrow().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "range" => self.set_range(value.get::<Option<GcalRange>>().unwrap().as_ref()),
-                _ => unreachable!(),
-            }
         }
 
         fn constructed(&self) {

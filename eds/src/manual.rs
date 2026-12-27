@@ -6,13 +6,10 @@ use crate::ffi;
 use glib::prelude::*;
 use glib::thread_guard::ThreadGuard;
 use glib::translate::*;
-use std::future::Future;
 use std::os::raw::{c_char, c_int, c_uint};
-use std::pin::Pin;
 use std::ptr;
 
 pub type AsyncResult<T> = Result<T, glib::Error>;
-pub type BoxFuture<T> = Pin<Box<dyn Future<Output = AsyncResult<T>> + 'static>>;
 
 type FinishFn<R> = unsafe fn(*mut glib::gobject_ffi::GObject, *mut gio::ffi::GAsyncResult) -> AsyncResult<R>;
 
@@ -61,16 +58,6 @@ fn cancellable_ptr(c: Option<&gio::Cancellable>) -> *mut gio::ffi::GCancellable 
     ToGlibPtr::<*const gio::ffi::GCancellable>::to_glib_none(&c).0 as *mut _
 }
 
-/// Wraps a callback-style method into a future that is cancelled when dropped.
-macro_rules! future_of {
-    ($obj:expr, $ret:ty, |$o:ident, $c:ident, $cb:ident| $call:expr) => {{
-        Box::pin(gio::GioFuture::new($obj, move |$o, $c, send| {
-            let $cb = move |res: AsyncResult<$ret>| send.resolve(res);
-            $call
-        }))
-    }};
-}
-
 // ------------------------------------------------------------------ EClient
 
 pub trait EClientExtManual: IsA<EClient> + 'static {
@@ -84,10 +71,6 @@ pub trait EClientExtManual: IsA<EClient> + 'static {
         run_async(callback, finish, |cb, data| unsafe {
             ffi::e_client_refresh(obj, cancellable_ptr(cancellable), cb, data)
         });
-    }
-
-    fn refresh_future(&self) -> BoxFuture<()> {
-        future_of!(self.as_ref(), (), |o, c, cb| o.refresh(Some(c), cb))
     }
 }
 impl<O: IsA<EClient>> EClientExtManual for O {}
@@ -115,11 +98,6 @@ pub trait ECalClientExtManual: IsA<ECalClient> + 'static {
         });
     }
 
-    fn create_object_future(&self, icalcomp: &ICalComponent, opflags: ffi::ECalOperationFlags) -> BoxFuture<Option<glib::GString>> {
-        let icalcomp = icalcomp.clone();
-        future_of!(self.as_ref(), Option<glib::GString>, |o, c, cb| o.create_object(&icalcomp, opflags, Some(c), cb))
-    }
-
     fn modify_object<F: FnOnce(AsyncResult<()>) + 'static>(
         &self,
         icalcomp: &ICalComponent,
@@ -138,11 +116,6 @@ pub trait ECalClientExtManual: IsA<ECalClient> + 'static {
         run_async(callback, finish, |cb, data| unsafe {
             ffi::e_cal_client_modify_object(obj, comp as *mut _, mod_, opflags, cancellable_ptr(cancellable), cb, data)
         });
-    }
-
-    fn modify_object_future(&self, icalcomp: &ICalComponent, mod_: ffi::ECalObjModType, opflags: ffi::ECalOperationFlags) -> BoxFuture<()> {
-        let icalcomp = icalcomp.clone();
-        future_of!(self.as_ref(), (), |o, c, cb| o.modify_object(&icalcomp, mod_, opflags, Some(c), cb))
     }
 
     fn remove_object<F: FnOnce(AsyncResult<()>) + 'static>(
@@ -172,12 +145,6 @@ pub trait ECalClientExtManual: IsA<ECalClient> + 'static {
                 data,
             )
         });
-    }
-
-    fn remove_object_future(&self, uid: &str, rid: Option<&str>, mod_: ffi::ECalObjModType, opflags: ffi::ECalOperationFlags) -> BoxFuture<()> {
-        let uid = uid.to_owned();
-        let rid = rid.map(str::to_owned);
-        future_of!(self.as_ref(), (), |o, c, cb| o.remove_object(&uid, rid.as_deref(), mod_, opflags, Some(c), cb))
     }
 
     fn create_object_sync(
@@ -422,10 +389,6 @@ pub trait ESourceExtManual: IsA<ESource> + 'static {
         run_async(callback, finish, |cb, data| unsafe { ffi::e_source_write(obj, cancellable_ptr(cancellable), cb, data) });
     }
 
-    fn write_future(&self) -> BoxFuture<()> {
-        future_of!(self.as_ref(), (), |o, c, cb| o.write(Some(c), cb))
-    }
-
     fn invoke_authenticate<F: FnOnce(AsyncResult<()>) + 'static>(
         &self,
         credentials: Option<&ENamedParameters>,
@@ -520,11 +483,6 @@ pub trait ESourceRegistryExtManual: IsA<ESourceRegistry> + 'static {
         run_async(callback, finish, |cb, data| unsafe {
             ffi::e_source_registry_commit_source(obj, src, cancellable_ptr(cancellable), cb, data)
         });
-    }
-
-    fn commit_source_future(&self, source: &impl IsA<ESource>) -> BoxFuture<()> {
-        let source = source.as_ref().clone();
-        future_of!(self.as_ref(), (), |o, c, cb| o.commit_source(&source, Some(c), cb))
     }
 
     fn refresh_backend<F: FnOnce(AsyncResult<()>) + 'static>(

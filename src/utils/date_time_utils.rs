@@ -23,21 +23,14 @@ use std::fmt::Write;
 use eds::prelude::*;
 use glib::translate::{from_glib, ToGlibPtr};
 
-use crate::utils::utils::gcal_default_application;
-
-const GCAL_N_WEEKDAYS: i32 = 7;
-
-/// `GCAL_NTH_WEEKDAY`: days after the first weekday, for `glib::DateTime` weekdays.
-fn nth_weekday(weekday: i32, first_weekday: i32) -> i32 {
-    (weekday - first_weekday + GCAL_N_WEEKDAYS) % GCAL_N_WEEKDAYS
-}
+use crate::utils::utils::{gcal_default_application, gcal_nth_weekday};
 
 fn date_month(month: i32) -> glib::DateMonth {
     // SAFETY: from_glib maps every value, out of range ones to __Unknown.
     unsafe { from_glib(month) }
 }
 
-fn date_from_date_time(dt: &glib::DateTime) -> glib::Date {
+pub fn date_from_date_time(dt: &glib::DateTime) -> glib::Date {
     glib::Date::from_dmy(dt.day_of_month() as u8, date_month(dt.month()), dt.year() as u16)
         .expect("a GDateTime always holds a valid date")
 }
@@ -59,7 +52,7 @@ pub fn gcal_date_time_get_start_of_week(date: &glib::DateTime) -> glib::DateTime
 
 fn start_of_week(date: &glib::DateTime, first_weekday: i32) -> glib::DateTime {
     let weekday = date.day_of_week();
-    let n_days_after_week_start = nth_weekday(weekday, first_weekday);
+    let n_days_after_week_start = gcal_nth_weekday(weekday, first_weekday);
 
     let start_of_week = date
         .add_days(-n_days_after_week_start)
@@ -131,10 +124,15 @@ pub fn gcal_date_time_from_icaltime(date: &eds::ICalTime) -> Option<glib::DateTi
         None => glib::TimeZone::utc(),
     };
 
+    gcal_date_time_new_from_icaltime(&tz, date)
+}
+
+/// `g_date_time_new()` in `zone` with the fields of `date`; the time is zero for DATE values.
+pub fn gcal_date_time_new_from_icaltime(zone: &glib::TimeZone, date: &eds::ICalTime) -> Option<glib::DateTime> {
     let is_date = date.is_date();
 
     glib::DateTime::new(
-        &tz,
+        zone,
         date.get_year(),
         date.get_month(),
         date.get_day(),

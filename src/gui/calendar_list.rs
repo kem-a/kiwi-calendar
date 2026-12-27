@@ -17,6 +17,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::OnceCell;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use eds::prelude::*;
@@ -25,11 +27,25 @@ use gtk::gdk;
 use crate::core::calendar::{GcalCalendar, GcalCalendarExt};
 use crate::utils::utils::{gcal_default_application, gcal_util_get_circle_paintable_from_color};
 
-// Key of the calendar C stores on each row with g_object_set_data().
-const CALENDAR_KEY: &str = "calendar";
-
 mod imp {
     use super::*;
+
+    /// A row that knows its calendar.
+    #[derive(Default)]
+    pub struct GcalCalendarListRow {
+        pub(super) calendar: OnceCell<GcalCalendar>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for GcalCalendarListRow {
+        const NAME: &'static str = "GcalCalendarListRow";
+        type Type = super::GcalCalendarListRow;
+        type ParentType = gtk::ListBoxRow;
+    }
+
+    impl ObjectImpl for GcalCalendarListRow {}
+    impl WidgetImpl for GcalCalendarListRow {}
+    impl ListBoxRowImpl for GcalCalendarListRow {}
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/gui/gcal-calendar-list.ui")]
@@ -86,6 +102,12 @@ mod imp {
 }
 
 glib::wrapper! {
+    pub struct GcalCalendarListRow(ObjectSubclass<imp::GcalCalendarListRow>)
+        @extends gtk::ListBoxRow, gtk::Widget,
+        @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+glib::wrapper! {
     pub struct GcalCalendarList(ObjectSubclass<imp::GcalCalendarList>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
@@ -104,15 +126,16 @@ fn tristate(checked: bool) -> gtk::AccessibleTristate {
     }
 }
 
-fn row_calendar(row: &gtk::ListBoxRow) -> GcalCalendar {
-    // SAFETY: set in create_row_func as a GcalCalendar.
-    unsafe { row.data::<GcalCalendar>(CALENDAR_KEY).unwrap().as_ref().clone() }
+fn row_calendar(row: &gtk::ListBoxRow) -> &GcalCalendar {
+    let row = row.downcast_ref::<GcalCalendarListRow>().expect("made by create_row_func");
+    row.imp().calendar.get().expect("set in create_row_func")
 }
 
 fn create_row_func(data: &glib::Object) -> gtk::Widget {
     let calendar = data.downcast_ref::<GcalCalendar>().unwrap();
 
-    let row = gtk::ListBoxRow::new();
+    let row: GcalCalendarListRow = glib::Object::new();
+    row.imp().calendar.set(calendar.clone()).expect("a new row");
 
     // main box
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -159,9 +182,6 @@ fn create_row_func(data: &glib::Object) -> gtk::Widget {
             }
         ),
     );
-
-    // SAFETY: only read back as a GcalCalendar in row_calendar().
-    unsafe { row.set_data(CALENDAR_KEY, calendar.clone()) };
 
     row.upcast()
 }

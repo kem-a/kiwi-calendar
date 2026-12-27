@@ -1,5 +1,4 @@
 pub mod application;
-pub mod bidi;
 pub mod calendar_list;
 pub mod calendar_management;
 pub mod calendar_navigation_button;

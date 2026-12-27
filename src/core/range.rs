@@ -17,6 +17,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cmp::Ordering;
 use std::fmt;
 use std::sync::Arc;
 
@@ -278,27 +279,12 @@ impl GcalRange {
         }
     }
 
-    /// Compares `self` and `b`. See `calculate_overlap()` for the rules of when a range
-    /// comes before or after.
-    ///
-    /// Returns -1 if `self` comes before `b`, 0 if they're equal, or 1 if `self` comes after `b`.
-    pub fn compare(&self, b: &GcalRange) -> i32 {
+    /// Compares `self` and `b` by start, then by end.
+    pub fn compare(&self, b: &GcalRange) -> Ordering {
         let (start_timestamp_a, end_timestamp_a, start_timestamp_b, end_timestamp_b) =
             get_start_and_end_timestamps(self, b);
 
-        let mut result = start_timestamp_a - start_timestamp_b;
-
-        if result == 0 {
-            result = end_timestamp_a - end_timestamp_b;
-        }
-
-        if result < 0 {
-            GcalRangePosition::Before as i32
-        } else if result > 0 {
-            GcalRangePosition::After as i32
-        } else {
-            GcalRangePosition::Match as i32
-        }
+        (start_timestamp_a, end_timestamp_a).cmp(&(start_timestamp_b, end_timestamp_b))
     }
 
     /// Creates a new range with the union of `self` and `b`. `None` only in the cases

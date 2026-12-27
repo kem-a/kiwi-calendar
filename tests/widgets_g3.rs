@@ -1,5 +1,5 @@
 // Widget tests for the date chooser batch: GcalDateChooserDay, GcalMultiChoice, GcalDateChooser,
-// GcalDateChooserRow and GcalDateSelector. No C test exists for these widgets.
+// GcalDateChooserRow. No C test exists for these widgets.
 //
 // GcalDateChooser reaches the application context (gcal_default_application) and uses
 // GcalGizmo and GcalStackLabel, so the tests creating one are ignored until those are ported.
@@ -16,7 +16,6 @@ use kiwi_calendar::gui::common::date_chooser::GcalDateChooser;
 use kiwi_calendar::gui::common::date_chooser_day::GcalDateChooserDay;
 use kiwi_calendar::gui::common::stack_label::GcalStackLabel;
 use kiwi_calendar::gui::event_editor::date_chooser_row::GcalDateChooserRow;
-use kiwi_calendar::gui::event_editor::date_selector::GcalDateSelector;
 use kiwi_calendar::gui::event_editor::multi_choice::GcalMultiChoice;
 use kiwi_calendar::gui::views::view::GcalViewExt;
 use kiwi_calendar::utils::utils::{gcal_default_application, gcal_util_is_workday};
@@ -255,7 +254,7 @@ fn multi_choice_new_and_properties() {
     assert_eq!(choice.value(), 0);
     assert_eq!(choice.min_value(), 0);
     assert_eq!(choice.max_value(), 0);
-    assert_eq!(choice.category(), "");
+    assert_eq!(choice.category().as_deref(), None);
     assert!(choice.previous_button_tooltip().is_none());
     assert!(choice.next_button_tooltip().is_none());
     assert!(choice.popover().is_none());
@@ -275,7 +274,7 @@ fn multi_choice_new_and_properties() {
     let category_notify = notify_counter(&choice, "category");
     choice.set_category(Some("Month"));
     choice.set_category(Some("Month"));
-    assert_eq!(choice.category(), "Month");
+    assert_eq!(choice.category().as_deref(), Some("Month"));
     assert_eq!(choice.property::<String>("category"), "Month");
     assert_eq!(category_notify.get(), 1);
 
@@ -302,7 +301,7 @@ fn multi_choice_new_and_properties() {
     assert_eq!(popover_notify.get(), 1);
     assert!(button.can_target());
 
-    choice.set_popover(None);
+    choice.set_popover(None::<&gtk::Popover>);
     assert!(choice.popover().is_none());
     assert!(!button.can_target());
     assert_eq!(popover_notify.get(), 2);
@@ -395,7 +394,7 @@ fn multi_choice_template_callbacks() {
     button.set_state_flags(gtk::StateFlags::CHECKED, false);
     assert!(!button.state_flags().contains(gtk::StateFlags::CHECKED));
 
-    choice.set_popover(None);
+    choice.set_popover(None::<&gtk::Popover>);
     button.set_state_flags(gtk::StateFlags::PRELIGHT, false);
     assert!(!button.state_flags().contains(gtk::StateFlags::PRELIGHT));
 }
@@ -446,8 +445,8 @@ fn multi_choice_values_and_wrapping() {
     // Labels come from the string list, then from the format callback.
     let list = gtk::StringList::new(&["zero", "one", "two"]);
     let list_notify = notify_counter(&choice, "string-list");
-    choice.set_string_list(&list);
-    choice.set_string_list(&list);
+    choice.set_string_list(Some(&list));
+    choice.set_string_list(Some(&list));
     assert_eq!(list_notify.get(), 1);
     assert_eq!(choice.string_list().as_ref(), Some(&list));
 
@@ -893,8 +892,8 @@ fn date_chooser_row_text() {
     assert_eq!(row.date(), utc(2024, 3, 5));
     assert_eq!(row.property::<glib::DateTime>("date"), utc(2024, 3, 5));
     assert_eq!(row.text(), utc(2024, 3, 5).format("%x").unwrap());
-    // Once from the chooser's active-date, once from set_date.
-    assert_eq!(notify.get(), 2);
+    // The chooser's active-date and set_date both notify; GObject merges them.
+    assert_eq!(notify.get(), 1);
 
     // Picking a day in the popover updates the text.
     let day = descendants::<GcalDateChooserDay>(&chooser)
@@ -932,54 +931,4 @@ fn date_chooser_row_parse() {
         }) as u32;
     }
     assert!(tested >= 2);
-}
-
-/*
- * GcalDateSelector
- */
-
-#[gtk::test]
-fn date_selector_text_and_parse() {
-    init_with_application();
-
-    let selector = GcalDateSelector::new();
-    let notify = notify_counter(&selector, "date");
-
-    // Unlike the row, the selector keeps the time zone of the date it is given.
-    let date = local(2024, 7, 9);
-    selector.set_date(&date);
-    assert_eq!(selector.date(), date);
-    assert_eq!(selector.property::<glib::DateTime>("date"), date);
-    assert_eq!(selector.text(), date.format("%x").unwrap());
-    assert_eq!(notify.get(), 2);
-
-    let mut tested = 0;
-    for locale in ["C", "en_US.UTF-8", "de_DE.UTF-8", "lv_LV.UTF-8"] {
-        tested += with_lc_time(locale, || {
-            let typed = local(2025, 1, 30).format("%x").unwrap();
-            selector.set_text(&typed);
-            selector.emit_activate();
-            assert_eq!(ymd(&selector.date()), (2025, 1, 30), "{locale}: {typed}");
-            assert_eq!(selector.text(), typed, "{locale}");
-
-            selector.set_text("not a date");
-            selector.emit_activate();
-            assert_eq!(ymd(&selector.date()), (2025, 1, 30), "{locale}");
-            assert_eq!(selector.text(), typed, "{locale}");
-
-            selector.set_date(&date);
-        }) as u32;
-    }
-    assert!(tested >= 2);
-
-    // The day buttons of the popover set the date.
-    let chooser = descendants::<GcalDateChooser>(&selector).into_iter().next().unwrap();
-    assert!(!chooser.show_events());
-    let day = descendants::<GcalDateChooserDay>(&chooser)
-        .into_iter()
-        .find(|day| ymd(&day.date().unwrap()) == (2024, 7, 1))
-        .unwrap();
-    day.emit_clicked();
-    assert_eq!(ymd(&selector.date()), (2024, 7, 1));
-    assert_eq!(selector.text(), local(2024, 7, 1).format("%x").unwrap());
 }

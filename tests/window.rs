@@ -599,16 +599,8 @@ mod private_bus {
         quick_add_popover.popdown();
         assert!(iterate_until(|| !window.property::<bool>("new-event-mode")));
 
-        // The detailed variant opens the editor with a new event
+        // win.new-event opens the editor with a new event on the active day
         assert!(window.visible_dialog().is_none());
-        month_view.create_event_detailed(&range);
-        let dialog = window.visible_dialog().expect("the event editor");
-        let editor = dialog.downcast::<GcalEventEditorDialog>().expect("the event editor");
-        assert_eq!(editor.event().map(|event| event.date_start().format("%F").unwrap().to_string()).as_deref(), Some("2025-03-20"));
-        editor.force_close();
-        assert!(iterate_until(|| window.visible_dialog().is_none()));
-
-        // So does win.new-event, for the active day
         activate(&window, "new-event", None);
         let editor = window.visible_dialog().and_downcast::<GcalEventEditorDialog>().expect("the event editor");
         assert_eq!(editor.event().map(|event| event.date_start().format("%F").unwrap().to_string()).as_deref(), Some("2025-03-14"));
@@ -655,7 +647,7 @@ mod private_bus {
         // Removing shows an undo toast; undoing keeps the event (removing a stub calendar's
         // event would panic, as it has no client)
         let has_label = |text: &str| find_all::<gtk::Label>(&window).iter().any(|label| label.label() == text);
-        editor.emit_by_name::<()>("remove-event", &[&event, &(GcalRecurrenceModType::ThisOnly as i32)]);
+        editor.emit_by_name::<()>("remove-event", &[&event, &GcalRecurrenceModType::ThisOnly]);
         assert!(iterate_until(|| has_label("Event deleted")));
         // The toast's button activates win.undo-delete-event, then dismisses the toast
         let undo_button = find_all::<gtk::Button>(&window)
@@ -671,8 +663,8 @@ mod private_bus {
         // a calendar are skipped by the manager
         let first = event_from_ics(None, STUB_EVENT);
         let second = event_from_ics(None, &STUB_EVENT.replace("example@uid", "second@uid"));
-        editor.emit_by_name::<()>("remove-event", &[&first, &(GcalRecurrenceModType::All as i32)]);
-        editor.emit_by_name::<()>("remove-event", &[&second, &(GcalRecurrenceModType::ThisOnly as i32)]);
+        editor.emit_by_name::<()>("remove-event", &[&first, &GcalRecurrenceModType::All]);
+        editor.emit_by_name::<()>("remove-event", &[&second, &GcalRecurrenceModType::ThisOnly]);
         assert!(iterate_until(|| has_label("Another event deleted")));
 
         // Destroying the window removes the pending event

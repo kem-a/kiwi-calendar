@@ -28,11 +28,6 @@ use crate::utils::utils::gcal_default_application;
 
 const G_LOG_DOMAIN: &str = "GcalSearchButton";
 
-/// `g_strstrip`: removes leading and trailing ASCII whitespace.
-fn g_strstrip(s: &str) -> &str {
-    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
-}
-
 mod imp {
     use super::*;
 
@@ -90,7 +85,7 @@ mod imp {
 
             let escaped_string = glib::markup_escape_text(string);
 
-            Some(g_strstrip(&escaped_string).to_owned())
+            Some(escaped_string.trim_ascii().to_owned())
         }
 
         #[template_callback]

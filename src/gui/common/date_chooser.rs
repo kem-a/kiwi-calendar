@@ -196,34 +196,74 @@ mod imp {
         widgets: OnceCell<Widgets>,
 
         pub(super) date: RefCell<glib::DateTime>,
-        // GSignalGroup (glib's `v2_74` feature is off): the weak target and its
-        // "items-changed" handler.
-        model_signal_group: RefCell<Option<(glib::WeakRef<gio::ListModel>, glib::SignalHandlerId)>>,
+        model_signal_group: OnceCell<glib::SignalGroup>,
 
         week_start: Cell<i32>,
 
         // If true, a heading is displayed
-        #[property(get, set = Self::set_show_heading, explicit_notify, default = true, nick = "Show Heading", blurb = "If TRUE, a heading is displayed")]
+        #[property(
+            get,
+            set = Self::set_show_heading,
+            explicit_notify,
+            default = true,
+            nick = "Show Heading",
+            blurb = "If TRUE, a heading is displayed",
+        )]
         show_heading: Cell<bool>,
         // If true, day names are displayed
-        #[property(get, set = Self::set_show_day_names, default = true, nick = "Show Day Names", blurb = "If TRUE, day names are displayed")]
+        #[property(
+            get,
+            set = Self::set_show_day_names,
+            default = true,
+            nick = "Show Day Names",
+            blurb = "If TRUE, day names are displayed",
+        )]
         show_day_names: Cell<bool>,
         // If true, week numbers are displayed
-        #[property(get, set = Self::set_show_week_numbers, default = true, nick = "Show Week Numbers", blurb = "If TRUE, week numbers are displayed")]
+        #[property(
+            get,
+            set = Self::set_show_week_numbers,
+            default = true,
+            nick = "Show Week Numbers",
+            blurb = "If TRUE, week numbers are displayed",
+        )]
         show_week_numbers: Cell<bool>,
         // Whether the selected week is highlighted or not.
-        #[property(get, set = Self::set_show_selected_week, default = true, nick = "Show Selected Week", blurb = "If TRUE, week numbers are displayed")]
+        #[property(
+            get,
+            set = Self::set_show_selected_week,
+            default = true,
+            nick = "Show Selected Week",
+            blurb = "If TRUE, week numbers are displayed",
+        )]
         show_selected_week: Cell<bool>,
         // If true, events are displayed
-        #[property(get, set = Self::set_show_events, default = true, nick = "Show Events", blurb = "If TRUE, events are displayed")]
+        #[property(
+            get,
+            set = Self::set_show_events,
+            default = true,
+            nick = "Show Events",
+            blurb = "If TRUE, events are displayed",
+        )]
         show_events: Cell<bool>,
         // If true, the month and year selectors are split
-        #[property(get, set = Self::set_split_month_year, default = true, nick = "Split Month Year", blurb = "If TRUE, the month and year selectors are split")]
+        #[property(
+            get,
+            set = Self::set_split_month_year,
+            default = true,
+            nick = "Split Month Year",
+            blurb = "If TRUE, the month and year selectors are split",
+        )]
         split_month_year: Cell<bool>,
 
         update_indicators_idle_id: RefCell<Option<glib::SourceId>>,
 
-        #[property(name = "active-date", get = Self::active_date, set = Self::set_active_date, override_interface = GcalView)]
+        #[property(
+            name = "active-date",
+            get = Self::active_date,
+            set = Self::set_active_date,
+            override_interface = GcalView,
+        )]
         active_date: PhantomData<Option<glib::DateTime>>,
         #[property(name = "time-direction", get = Self::time_direction, override_interface = GcalView)]
         time_direction: PhantomData<gtk::Orientation>,
@@ -246,7 +286,7 @@ mod imp {
                 grid: Default::default(),
                 widgets: OnceCell::new(),
                 date: RefCell::new(date),
-                model_signal_group: RefCell::new(None),
+                model_signal_group: OnceCell::new(),
                 week_start: Cell::new(0),
                 show_heading: Cell::new(true),
                 show_day_names: Cell::new(true),
@@ -448,9 +488,9 @@ mod imp {
                 combined_list.append(&combine_month_year(max_year, i + 1));
             }
 
-            self.month_choice.set_string_list(&month_list);
-            self.year_choice.set_string_list(&year_list);
-            self.combined_choice.set_string_list(&combined_list);
+            self.month_choice.set_string_list(Some(&month_list));
+            self.year_choice.set_string_list(Some(&year_list));
+            self.combined_choice.set_string_list(Some(&combined_list));
 
             let weak = self.obj().downgrade();
             self.combined_choice.set_format_callback(move |_, value| {
@@ -507,7 +547,7 @@ mod imp {
         fn update_event_indicators(&self) {
             let w = self.widgets();
 
-            let events = self.model_signal_group_dup_target();
+            let events = self.model_signal_group().target().and_downcast::<gio::ListModel>();
             let events_at_range = events.map(|events| {
                 let events_at_range = GcalRangeTree::<GcalEvent>::new();
 
@@ -560,37 +600,8 @@ mod imp {
             self.update_indicators_idle_id.replace(Some(id));
         }
 
-        fn model_signal_group_dup_target(&self) -> Option<gio::ListModel> {
-            self.model_signal_group.borrow().as_ref().and_then(|(target, _)| target.upgrade())
-        }
-
-        fn model_signal_group_set_target(&self, model: Option<&gio::ListModel>) {
-            if self.model_signal_group_dup_target().as_ref() == model {
-                return;
-            }
-
-            if let Some((target, handler_id)) = self.model_signal_group.take() {
-                if let Some(target) = target.upgrade() {
-                    target.disconnect(handler_id);
-                }
-            }
-
-            let Some(model) = model else {
-                return;
-            };
-
-            let weak = self.obj().downgrade();
-            let handler_id = model.connect_items_changed(move |model, position, removed, added| {
-                if let Some(obj) = weak.upgrade() {
-                    obj.imp().on_event_model_items_changed_cb(model, position, removed, added);
-                }
-            });
-
-            self.model_signal_group.replace(Some((model.downgrade(), handler_id)));
-        }
-
-        fn on_event_model_items_changed_cb(&self, _model: &gio::ListModel, _position: u32, _removed: u32, _added: u32) {
-            self.queue_update_event_indicators();
+        fn model_signal_group(&self) -> &glib::SignalGroup {
+            self.model_signal_group.get().expect("constructed")
         }
 
         fn day_selected_cb(&self, d: &GcalDateChooserDay) {
@@ -890,6 +901,16 @@ mod imp {
 
             let _ = self.widgets.set(Widgets { corner, cols, rows, days, week });
 
+            let model_signal_group = glib::SignalGroup::new::<gio::ListModel>();
+            let weak = obj.downgrade();
+            model_signal_group.connect_local("items-changed", false, move |_| {
+                if let Some(obj) = weak.upgrade() {
+                    obj.imp().queue_update_event_indicators();
+                }
+                None
+            });
+            let _ = self.model_signal_group.set(model_signal_group);
+
             self.calendar_init_month_display();
             self.calendar_init_weekday_display();
 
@@ -945,7 +966,7 @@ mod imp {
             if let Some(id) = self.update_indicators_idle_id.take() {
                 id.remove();
             }
-            self.model_signal_group_set_target(None);
+            self.model_signal_group().set_target(glib::Object::NONE);
         }
     }
 
@@ -1033,7 +1054,7 @@ mod imp {
         }
 
         fn set_model(&self, model: &gio::ListModel) {
-            self.model_signal_group_set_target(Some(model));
+            self.model_signal_group().set_target(Some(model));
             self.queue_update_event_indicators();
         }
     }

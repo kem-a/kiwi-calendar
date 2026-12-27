@@ -19,7 +19,7 @@
 
 //! Thread ownership:
 //!
-//! - The thread that builds the monitor ("main thread") owns the monitor, its `GcalEventList`
+//! - The thread that builds the monitor ("main thread") owns the monitor, its event list
 //!   and the map of cached `GcalEvent`s. Only it changes them.
 //! - Each monitor runs one worker thread with its own `glib::MainContext`, pushed as thread
 //!   default. The worker creates the `ECalClientView`, connects its signals and builds the
@@ -46,7 +46,6 @@ use gio::subclass::prelude::*;
 
 use crate::core::calendar::{GcalCalendar, GcalCalendarExt};
 use crate::core::event::GcalEvent;
-use crate::core::event_list::GcalEventList;
 use crate::core::range::{GcalRange, GcalRangeOverlap};
 
 const G_LOG_DOMAIN: &str = "GcalCalendarMonitor";
@@ -731,12 +730,18 @@ impl MonitorThread {
 mod imp {
     use super::*;
 
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::GcalCalendarMonitor)]
     pub struct GcalCalendarMonitor {
+        #[property(get, set, construct_only, explicit_notify)]
         pub(super) calendar: OnceCell<GcalCalendar>,
         calendar_visible_handler: RefCell<Option<glib::SignalHandlerId>>,
+        #[property(get, explicit_notify)]
         pub(super) complete: Cell<bool>,
+        // Whether to expand recurrences into multiple instances
+        #[property(get, set, construct_only, default = true)]
         pub(super) expand_recurrences: Cell<bool>,
-        event_list: OnceCell<GcalEventList>,
+        event_list: gio::ListStore,
 
         /// Main thread only; its keys are mirrored in `shared.event_ids`.
         pub(super) events: RefCell<HashMap<String, GcalEvent>>,
@@ -757,7 +762,7 @@ mod imp {
                 calendar_visible_handler: RefCell::new(None),
                 complete: Cell::new(false),
                 expand_recurrences: Cell::new(true),
-                event_list: OnceCell::new(),
+                event_list: gio::ListStore::new::<GcalEvent>(),
                 events: RefCell::default(),
                 shared: Arc::default(),
                 messages: Arc::default(),
@@ -778,46 +783,8 @@ mod imp {
         type Interfaces = (gio::ListModel,);
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalCalendarMonitor {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    glib::ParamSpecObject::builder::<GcalCalendar>("calendar")
-                        .construct_only()
-                        .explicit_notify()
-                        .build(),
-                    glib::ParamSpecBoolean::builder("complete").read_only().explicit_notify().build(),
-                    // Whether to expand recurrences into multiple instances.
-                    glib::ParamSpecBoolean::builder("expand-recurrences")
-                        .default_value(true)
-                        .construct_only()
-                        .build(),
-                ]
-            })
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            match pspec.name() {
-                "calendar" => self.calendar.get().to_value(),
-                "complete" => self.complete.get().to_value(),
-                "expand-recurrences" => self.expand_recurrences.get().to_value(),
-                _ => unreachable!(),
-            }
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            match pspec.name() {
-                "calendar" => {
-                    if let Some(calendar) = value.get::<Option<GcalCalendar>>().unwrap() {
-                        assert!(self.calendar.set(calendar).is_ok());
-                    }
-                }
-                "expand-recurrences" => self.expand_recurrences.set(value.get().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
         fn constructed(&self) {
             self.parent_constructed();
 
@@ -826,13 +793,11 @@ mod imp {
             let _ = self.main_thread.set(std::thread::current().id());
             let _ = self.main_context.set(glib::MainContext::ref_thread_default());
 
-            let event_list = GcalEventList::new();
-            event_list.connect_items_changed(glib::clone!(
+            self.event_list.connect_items_changed(glib::clone!(
                 #[weak]
                 obj,
                 move |_, position, removed, added| obj.items_changed(position, removed, added)
             ));
-            let _ = self.event_list.set(event_list);
 
             if let Some(calendar) = self.calendar.get() {
                 let handler = calendar.connect_notify_local(
@@ -877,11 +842,11 @@ mod imp {
         }
 
         fn n_items(&self) -> u32 {
-            self.event_list().n_items()
+            self.event_list.n_items()
         }
 
         fn item(&self, position: u32) -> Option<glib::Object> {
-            self.event_list().item(position)
+            self.event_list.item(position)
         }
     }
 
@@ -892,8 +857,20 @@ mod imp {
             debug_assert_eq!(self.main_thread.get(), Some(&std::thread::current().id()));
         }
 
-        fn event_list(&self) -> &GcalEventList {
-            self.event_list.get().expect("GcalCalendarMonitor was not constructed")
+        /// Removes `events` from the list with a single "items-changed".
+        fn remove_from_list(&self, events: &[GcalEvent]) {
+            let events: HashSet<&GcalEvent> = events.iter().collect();
+            let items: Vec<GcalEvent> = self.event_list.iter::<GcalEvent>().map_while(Result::ok).collect();
+
+            let first = items.iter().position(|event| events.contains(event));
+            let last = items.iter().rposition(|event| events.contains(event));
+
+            if let (Some(first), Some(last)) = (first, last) {
+                let kept: Vec<GcalEvent> =
+                    items[first..=last].iter().filter(|event| !events.contains(event)).cloned().collect();
+
+                self.event_list.splice(first as u32, (last - first + 1) as u32, &kept);
+            }
         }
 
         pub(super) fn calendar(&self) -> &GcalCalendar {
@@ -976,9 +953,7 @@ mod imp {
                 });
             }
 
-            if !events_to_remove.is_empty() {
-                self.event_list().remove_events(&events_to_remove);
-            }
+            self.remove_from_list(&events_to_remove);
         }
 
         pub(super) fn remove_all_events(&self) {
@@ -990,7 +965,9 @@ mod imp {
                 self.events.take()
             };
 
-            self.event_list().remove_all_events();
+            if self.event_list.n_items() > 0 {
+                self.event_list.remove_all();
+            }
 
             drop(events);
         }
@@ -1047,12 +1024,10 @@ mod imp {
                 }
             }
 
-            if !old_events.is_empty() {
-                self.event_list().remove_events(&old_events);
-            }
+            self.remove_from_list(&old_events);
 
             if !events_to_add.is_empty() {
-                self.event_list().add_events(&events_to_add);
+                self.event_list.extend_from_slice(&events_to_add);
             }
         }
 
@@ -1074,8 +1049,8 @@ mod imp {
             }
 
             if !new_events.is_empty() {
-                self.event_list().remove_events(&old_events);
-                self.event_list().add_events(&new_events);
+                self.remove_from_list(&old_events);
+                self.event_list.extend_from_slice(&new_events);
             }
         }
 
@@ -1097,9 +1072,7 @@ mod imp {
                 }
             }
 
-            if !events_to_remove.is_empty() {
-                self.event_list().remove_events(&events_to_remove);
-            }
+            self.remove_from_list(&events_to_remove);
         }
 
         fn on_calendar_visible_changed(&self, calendar: &GcalCalendar) {
@@ -1173,14 +1146,6 @@ impl GcalCalendarMonitor {
         if imp.calendar().visible() {
             imp.notify_view_thread(MonitorThreadEvent::FilterUpdated);
         }
-    }
-
-    pub fn is_complete(&self) -> bool {
-        self.imp().complete.get()
-    }
-
-    pub fn expand_recurrences(&self) -> bool {
-        self.imp().expand_recurrences.get()
     }
 }
 
@@ -1299,6 +1264,57 @@ mod tests {
     }
 
     #[test]
+    fn list_model_follows_the_events() {
+        crate::testing::init();
+
+        let calendar = stub_calendar();
+        let monitor = GcalCalendarMonitor::new(&calendar);
+        let imp = monitor.imp();
+
+        let changes = std::rc::Rc::new(RefCell::new(Vec::new()));
+        monitor.connect_items_changed({
+            let changes = changes.clone();
+            move |_, position, removed, added| changes.borrow_mut().push((position, removed, added))
+        });
+
+        let event = |uid: &str| {
+            let component = eds::ECalComponent::new_from_string(&format!(
+                "BEGIN:VEVENT\nUID:{uid}\nDTSTART:20260331T000000Z\nDTEND:20260331T030000Z\nEND:VEVENT\n"
+            ));
+            GcalEvent::new(Some(&calendar), &component.expect("a valid event")).unwrap()
+        };
+        let items = || monitor.iter::<GcalEvent>().map(Result::unwrap).collect::<Vec<_>>();
+
+        let [a, b, c, d] = ["a", "b", "c", "d"].map(event);
+        imp.add_events_to_timeline_in_idle(vec![a.clone(), b.clone(), c.clone(), d.clone()], false);
+        assert_eq!(items(), [a.clone(), b.clone(), c.clone(), d.clone()]);
+        assert_eq!(changes.take(), [(0, 0, 4)]);
+
+        // A known event is ignored
+        imp.add_events_to_timeline_in_idle(vec![event("b")], false);
+        assert_eq!(items(), [a.clone(), b.clone(), c.clone(), d.clone()]);
+        assert_eq!(changes.take(), []);
+
+        // An updated one moves to the end
+        let new_b = event("b");
+        imp.update_events_in_idle(vec![new_b.clone()]);
+        assert_eq!(items(), [a.clone(), c.clone(), d.clone(), new_b.clone()]);
+        assert_eq!(changes.take(), [(1, 1, 0), (3, 0, 1)]);
+
+        // One change, although the event between the removed ones stays
+        imp.remove_events_from_timeline_in_idle(vec![d.uid().into(), a.uid().into(), "unknown".into()]);
+        assert_eq!(items(), [c.clone(), new_b.clone()]);
+        assert_eq!(changes.take(), [(0, 3, 1)]);
+
+        imp.remove_all_events();
+        assert_eq!(monitor.n_items(), 0);
+        assert_eq!(changes.take(), [(0, 2, 0)]);
+
+        imp.remove_all_events();
+        assert_eq!(changes.take(), []);
+    }
+
+    #[test]
     fn set_range_spawns_the_thread_and_dispose_joins_it() {
         crate::testing::init();
 
@@ -1312,7 +1328,7 @@ mod tests {
         monitor.set_range(None);
 
         assert_eq!(monitor.n_items(), 0);
-        assert!(!monitor.is_complete());
+        assert!(!monitor.complete());
         assert!(monitor.cached_event("stub:uid").is_none());
 
         // Dispose cancels, sends Quit and joins the thread
@@ -1349,18 +1365,18 @@ mod tests {
                 monitor.set_range(Some(&range("1900-01-01T00:00:00Z", "1900-01-02T00:00:00Z")));
 
                 let deadline = std::time::Instant::now() + Duration::from_secs(30);
-                while !monitor.is_complete() && std::time::Instant::now() < deadline {
+                while !monitor.complete() && std::time::Instant::now() < deadline {
                     if !context.iteration(false) {
                         std::thread::sleep(Duration::from_millis(10));
                     }
                 }
-                assert!(monitor.is_complete());
+                assert!(monitor.complete());
                 assert_eq!(monitor.n_items(), 0);
 
                 // A new range restarts the view
                 monitor.set_range(Some(&range("1900-02-01T00:00:00Z", "1900-02-02T00:00:00Z")));
                 let deadline = std::time::Instant::now() + Duration::from_secs(30);
-                while !monitor.is_complete() && std::time::Instant::now() < deadline {
+                while !monitor.complete() && std::time::Instant::now() < deadline {
                     if !context.iteration(false) {
                         std::thread::sleep(Duration::from_millis(10));
                     }

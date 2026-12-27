@@ -23,25 +23,12 @@ use gtk::gdk;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use glib::subclass::Signal;
-use glib::translate::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
 use crate::gui::common::stack_label::GcalStackLabel;
 use crate::utils::utils::gcal_util_create_activate_signal_and_shortcuts;
-
-// GtkPopoverBin is GTK 4.22; the gtk4 crate only exposes it with its `v4_22` feature.
-mod ffi {
-    use gtk::ffi::GtkWidget;
-
-    #[link(name = "gtk-4")]
-    unsafe extern "C" {
-        pub fn gtk_popover_bin_get_popover(popover_bin: *mut GtkWidget) -> *mut GtkWidget;
-        pub fn gtk_popover_bin_set_popover(popover_bin: *mut GtkWidget, popover: *mut GtkWidget);
-        pub fn gtk_popover_bin_popup(popover_bin: *mut GtkWidget);
-    }
-}
 
 /// `WRAP (value, min, max)`.
 fn wrap(value: i32, min: i32, max: i32) -> i32 {
@@ -53,28 +40,40 @@ type FormatCallback = Rc<dyn Fn(&GcalMultiChoice, i32) -> String>;
 mod imp {
     use super::*;
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(Default, gtk::CompositeTemplate, glib::Properties)]
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-multi-choice.ui")]
+    #[properties(wrapper_type = super::GcalMultiChoice)]
     pub struct GcalMultiChoice {
-        #[template_child]
-        pub(super) down_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(super) button: TemplateChild<adw::Bin>,
         #[template_child]
-        pub(super) up_button: TemplateChild<gtk::Button>,
-        #[template_child]
         pub(super) label: TemplateChild<GcalStackLabel>,
-        // A GtkPopoverBin.
+        #[property(
+            name = "popover",
+            type = Option<gtk::Popover>,
+            get = |imp: &Self| imp.popover_bin.popover(),
+            set = Self::set_popover,
+            explicit_notify,
+            nullable,
+        )]
         #[template_child]
-        pub(super) popover_bin: TemplateChild<gtk::Widget>,
+        pub(super) popover_bin: TemplateChild<gtk::PopoverBin>,
 
+        #[property(get, set = Self::set_value, explicit_notify, minimum = i32::MIN)]
         pub(super) value: Cell<i32>,
+        #[property(get, set = Self::set_min_value, explicit_notify, minimum = i32::MIN)]
         pub(super) min_value: Cell<i32>,
+        #[property(get, set = Self::set_max_value, explicit_notify, minimum = i32::MIN)]
         pub(super) max_value: Cell<i32>,
+        #[property(get, set = Self::set_category, explicit_notify, nullable)]
         pub(super) category: RefCell<Option<String>>,
+        #[property(get, set, nullable)]
         pub(super) previous_button_tooltip: RefCell<Option<String>>,
+        #[property(get, set, nullable)]
         pub(super) next_button_tooltip: RefCell<Option<String>>,
 
+        // The labels for each value
+        #[property(get, set = Self::set_string_list, explicit_notify, nullable)]
         pub(super) string_list: RefCell<Option<gtk::StringList>>,
 
         pub(super) format_cb: RefCell<Option<FormatCallback>>,
@@ -136,7 +135,7 @@ mod imp {
         pub(super) fn gcal_multi_choice_state_flags_changed(&self) {
             let obj = self.obj();
 
-            if let Some(popover) = self.popover_bin_popover() {
+            if let Some(popover) = self.popover_bin.popover() {
                 if popover.is_mapped() {
                     self.button.set_state_flags(gtk::StateFlags::CHECKED, false);
                 } else {
@@ -154,25 +153,6 @@ mod imp {
     }
 
     impl GcalMultiChoice {
-        /*
-         * GtkPopoverBin
-         */
-
-        pub(super) fn popover_bin_popover(&self) -> Option<gtk::Widget> {
-            // SAFETY: popover_bin is the template's GtkPopoverBin.
-            unsafe { from_glib_none(ffi::gtk_popover_bin_get_popover(self.popover_bin.to_glib_none().0)) }
-        }
-
-        fn popover_bin_set_popover(&self, popover: Option<&gtk::Widget>) {
-            // SAFETY: popover_bin is the template's GtkPopoverBin.
-            unsafe { ffi::gtk_popover_bin_set_popover(self.popover_bin.to_glib_none().0, popover.to_glib_none().0) }
-        }
-
-        fn popover_bin_popup(&self) {
-            // SAFETY: popover_bin is the template's GtkPopoverBin.
-            unsafe { ffi::gtk_popover_bin_popup(self.popover_bin.to_glib_none().0) }
-        }
-
         /*
          * Auxiliary methods
          */
@@ -241,7 +221,7 @@ mod imp {
 
         pub(super) fn update_sensitivity(&self) {
             let obj = self.obj();
-            let popover = self.popover_bin_popover();
+            let popover = self.popover_bin.popover();
 
             self.button.set_can_target(popover.is_some());
 
@@ -257,92 +237,87 @@ mod imp {
         fn on_widget_activated(&self) {
             let obj = self.obj();
 
-            if self.popover_bin_popover().is_some() {
-                self.popover_bin_popup();
+            if self.popover_bin.popover().is_some() {
+                self.popover_bin.popup();
                 obj.update_state(&[gtk::accessible::State::Expanded(Some(true))]);
             } else {
                 obj.reset_state(gtk::AccessibleState::Expanded);
             }
         }
 
-        pub(super) fn set_string_list(&self, string_list: Option<&gtk::StringList>) {
-            if self.string_list.borrow().as_ref() == string_list {
+        fn set_string_list(&self, string_list: Option<gtk::StringList>) {
+            if *self.string_list.borrow() == string_list {
                 return;
             }
 
-            self.string_list.replace(string_list.cloned());
-
-            if let Some(string_list) = string_list {
+            if let Some(string_list) = &string_list {
                 self.label.compute_labels(string_list);
             }
 
-            self.obj().notify("string-list");
+            self.string_list.replace(string_list);
+
+            self.obj().notify_string_list();
         }
 
-        pub(super) fn set_popover(&self, popover: Option<&gtk::Widget>) {
-            assert!(popover.is_none_or(|popover| popover.is::<gtk::Popover>()));
-
-            if self.popover_bin_popover().as_ref() == popover {
+        fn set_popover(&self, popover: Option<gtk::Popover>) {
+            if self.popover_bin.popover() == popover {
                 return;
             }
 
-            self.popover_bin_set_popover(popover);
+            self.popover_bin.set_popover(popover.as_ref());
 
             self.update_sensitivity();
 
-            self.obj().notify("popover");
+            self.obj().notify_popover();
+        }
+
+        fn set_value(&self, value: i32) {
+            // Not i32::clamp, which panics while min > max; the upper bound wins
+            let (min_value, max_value) = (self.min_value.get(), self.max_value.get());
+            let value = if value > max_value { max_value } else { value.max(min_value) };
+
+            if self.value.get() == value {
+                return;
+            }
+
+            self.value.set(value);
+
+            self.apply_value();
+
+            self.obj().update_property(&[gtk::accessible::Property::ValueNow(value as f64)]);
+
+            self.obj().notify_value();
+        }
+
+        fn set_min_value(&self, min_value: i32) {
+            if self.min_value.replace(min_value) != min_value {
+                self.obj().update_property(&[gtk::accessible::Property::ValueMin(min_value as f64)]);
+                self.obj().notify_min_value();
+            }
+        }
+
+        fn set_max_value(&self, max_value: i32) {
+            if self.max_value.replace(max_value) != max_value {
+                self.obj().update_property(&[gtk::accessible::Property::ValueMax(max_value as f64)]);
+                self.obj().notify_max_value();
+            }
+        }
+
+        fn set_category(&self, category: Option<String>) {
+            if *self.category.borrow() == category {
+                return;
+            }
+
+            self.obj().update_property(&[gtk::accessible::Property::Label(category.as_deref().unwrap_or(""))]);
+
+            self.category.replace(category);
+
+            self.obj().notify_category();
         }
     }
 
+    #[glib::derived_properties]
     impl ObjectImpl for GcalMultiChoice {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
-            PROPERTIES.get_or_init(|| {
-                vec![
-                    // The current value.
-                    glib::ParamSpecInt::builder("value")
-                        .minimum(i32::MIN)
-                        .maximum(i32::MAX)
-                        .default_value(0)
-                        .explicit_notify()
-                        .build(),
-                    // The minimum value.
-                    glib::ParamSpecInt::builder("min-value")
-                        .minimum(i32::MIN)
-                        .maximum(i32::MAX)
-                        .default_value(0)
-                        .explicit_notify()
-                        .build(),
-                    // The maximum value.
-                    glib::ParamSpecInt::builder("max-value")
-                        .minimum(i32::MIN)
-                        .maximum(i32::MAX)
-                        .default_value(0)
-                        .explicit_notify()
-                        .build(),
-                    // The string list.
-                    glib::ParamSpecObject::builder::<gtk::StringList>("string-list")
-                        .explicit_notify()
-                        .build(),
-                    // The popover widget.
-                    glib::ParamSpecObject::builder::<gtk::Popover>("popover").explicit_notify().build(),
-                    // The category representing this GcalMultiChoice.
-                    glib::ParamSpecString::builder("category")
-                        .default_value(Some(""))
-                        .explicit_notify()
-                        .build(),
-                    // The tooltip text of the previous button.
-                    glib::ParamSpecString::builder("previous-button-tooltip")
-                        .explicit_notify()
-                        .build(),
-                    // The tooltip text of the next button.
-                    glib::ParamSpecString::builder("next-button-tooltip")
-                        .explicit_notify()
-                        .build(),
-                ]
-            })
-        }
-
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| {
@@ -353,38 +328,6 @@ mod imp {
                     Signal::builder("user-changed").run_last().build(),
                 ]
             })
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "value" => obj.set_value(value.get().unwrap()),
-                "min-value" => obj.set_min_value(value.get().unwrap()),
-                "max-value" => obj.set_max_value(value.get().unwrap()),
-                "string-list" => self.set_string_list(value.get::<Option<gtk::StringList>>().unwrap().as_ref()),
-                "popover" => self.set_popover(value.get::<Option<gtk::Widget>>().unwrap().as_ref()),
-                "category" => obj.set_category(value.get().unwrap()),
-                "previous-button-tooltip" => obj.set_previous_button_tooltip(value.get().unwrap()),
-                "next-button-tooltip" => obj.set_next_button_tooltip(value.get().unwrap()),
-                _ => unreachable!(),
-            }
-        }
-
-        fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
-            let obj = self.obj();
-
-            match pspec.name() {
-                "value" => obj.value().to_value(),
-                "min-value" => obj.min_value().to_value(),
-                "max-value" => obj.max_value().to_value(),
-                "string-list" => obj.string_list().to_value(),
-                "popover" => obj.popover().to_value(),
-                "category" => obj.category().to_value(),
-                "previous-button-tooltip" => obj.previous_button_tooltip().to_value(),
-                "next-button-tooltip" => obj.next_button_tooltip().to_value(),
-                _ => unreachable!(),
-            }
         }
 
         fn constructed(&self) {
@@ -436,140 +379,6 @@ glib::wrapper! {
 impl GcalMultiChoice {
     pub fn new() -> GcalMultiChoice {
         glib::Object::new()
-    }
-
-    pub fn value(&self) -> i32 {
-        self.imp().value.get()
-    }
-
-    pub fn set_value(&self, value: i32) {
-        let imp = self.imp();
-
-        // CLAMP: unlike i32::clamp, no panic while min > max.
-        let (min_value, max_value) = (imp.min_value.get(), imp.max_value.get());
-        let value = if value > max_value {
-            max_value
-        } else if value < min_value {
-            min_value
-        } else {
-            value
-        };
-
-        if imp.value.get() == value {
-            return;
-        }
-
-        imp.value.set(value);
-
-        imp.apply_value();
-
-        self.update_property(&[gtk::accessible::Property::ValueNow(value as f64)]);
-
-        self.notify("value");
-    }
-
-    pub fn min_value(&self) -> i32 {
-        self.imp().min_value.get()
-    }
-
-    pub fn set_min_value(&self, min_value: i32) {
-        let imp = self.imp();
-
-        if imp.min_value.get() == min_value {
-            return;
-        }
-
-        imp.min_value.set(min_value);
-
-        self.update_property(&[gtk::accessible::Property::ValueMin(min_value as f64)]);
-
-        self.notify("min-value");
-    }
-
-    pub fn max_value(&self) -> i32 {
-        self.imp().max_value.get()
-    }
-
-    pub fn set_max_value(&self, max_value: i32) {
-        let imp = self.imp();
-
-        if imp.max_value.get() == max_value {
-            return;
-        }
-
-        imp.max_value.set(max_value);
-
-        self.update_property(&[gtk::accessible::Property::ValueMax(max_value as f64)]);
-
-        self.notify("max-value");
-    }
-
-    pub fn popover(&self) -> Option<gtk::Popover> {
-        self.imp().popover_bin_popover().and_downcast()
-    }
-
-    pub fn set_popover(&self, popover: Option<&gtk::Popover>) {
-        self.imp().set_popover(popover.map(|popover| popover.upcast_ref()));
-    }
-
-    /// Empty string when unset.
-    pub fn category(&self) -> glib::GString {
-        self.imp().category.borrow().as_deref().unwrap_or("").into()
-    }
-
-    pub fn set_category(&self, category: Option<&str>) {
-        let imp = self.imp();
-
-        if imp.category.borrow().as_deref() == category {
-            return;
-        }
-
-        imp.category.replace(Some(category.unwrap_or("").to_owned()));
-
-        self.update_property(&[gtk::accessible::Property::Label(category.unwrap_or(""))]);
-
-        self.notify("category");
-    }
-
-    pub fn previous_button_tooltip(&self) -> Option<glib::GString> {
-        self.imp().previous_button_tooltip.borrow().as_deref().map(Into::into)
-    }
-
-    pub fn set_previous_button_tooltip(&self, previous_button_tooltip: Option<&str>) {
-        let imp = self.imp();
-
-        if imp.previous_button_tooltip.borrow().as_deref() == previous_button_tooltip {
-            return;
-        }
-
-        imp.previous_button_tooltip.replace(previous_button_tooltip.map(str::to_owned));
-
-        self.notify("previous-button-tooltip");
-    }
-
-    pub fn next_button_tooltip(&self) -> Option<glib::GString> {
-        self.imp().next_button_tooltip.borrow().as_deref().map(Into::into)
-    }
-
-    pub fn set_next_button_tooltip(&self, next_button_tooltip: Option<&str>) {
-        let imp = self.imp();
-
-        if imp.next_button_tooltip.borrow().as_deref() == next_button_tooltip {
-            return;
-        }
-
-        imp.next_button_tooltip.replace(next_button_tooltip.map(str::to_owned));
-
-        self.notify("next-button-tooltip");
-    }
-
-    /// The labels for each value; `None` until set.
-    pub fn string_list(&self) -> Option<gtk::StringList> {
-        self.imp().string_list.borrow().clone()
-    }
-
-    pub fn set_string_list(&self, string_list: &gtk::StringList) {
-        self.imp().set_string_list(Some(string_list));
     }
 
     /// Formats the label for a value; replaces the previous callback.

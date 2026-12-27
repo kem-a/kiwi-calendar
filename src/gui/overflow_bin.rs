@@ -59,8 +59,6 @@ mod imp {
             static PROPERTIES: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
             PROPERTIES.get_or_init(|| {
                 vec![
-                    // The child widget of the `GcalOverflowBin`.
-                    glib::ParamSpecObject::builder::<gtk::Widget>("child").explicit_notify().build(),
                     // The size request mode of the `GcalOverflowBin`.
                     glib::ParamSpecEnum::builder_with_default("request-mode", gtk::SizeRequestMode::ConstantSize)
                         .explicit_notify()
@@ -72,7 +70,6 @@ mod imp {
         fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
             let obj = self.obj();
             match pspec.name() {
-                "child" => obj.child().to_value(),
                 "request-mode" => obj.upcast_ref::<gtk::Widget>().request_mode().to_value(),
                 _ => unreachable!(),
             }
@@ -81,7 +78,6 @@ mod imp {
         fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
             let obj = self.obj();
             match pspec.name() {
-                "child" => obj.set_child(value.get::<Option<gtk::Widget>>().unwrap().as_ref()),
                 "request-mode" => obj.set_request_mode(value.get().unwrap()),
                 _ => unreachable!(),
             }
@@ -163,8 +159,6 @@ pub trait GcalOverflowBinExt: IsA<GcalOverflowBin> + 'static {
         if let Some(child) = child {
             child.set_parent(this);
         }
-
-        this.notify("child");
     }
 
     fn set_request_mode(&self, request_mode: gtk::SizeRequestMode) {
