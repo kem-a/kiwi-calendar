@@ -38,6 +38,7 @@ const EDS_TESTS: &[&str] = &[
     "eds::t3_recurring_event_in_the_editor",
     "eds::t4_delete_and_undo",
     "eds::t5_calendars_and_moving",
+    "eds::t5_invitations",
     "eds::t5_online_calendar",
     "eds::t6_import",
     "eds::t6_search",
@@ -244,6 +245,9 @@ mod eds {
     use kiwi_calendar::gui::event_popover::GcalEventPopover;
     use kiwi_calendar::gui::event_widget::GcalEventWidget;
     use kiwi_calendar::gui::importer::import_dialog::GcalImportDialog;
+    use kiwi_calendar::gui::inbox_button::GcalInboxButton;
+    use kiwi_calendar::gui::invitation_row::GcalInvitationRow;
+    use kiwi_calendar::gui::response_buttons::GcalResponseButtons;
     use kiwi_calendar::gui::search_button::GcalSearchButton;
     use kiwi_calendar::gui::views::agenda_view::GcalAgendaView;
     use kiwi_calendar::gui::views::month_view::GcalMonthView;
@@ -254,6 +258,7 @@ mod eds {
     use kiwi_calendar::search::search_hit::{GcalSearchHit, GcalSearchHitExt};
     use kiwi_calendar::utils::utils::gcal_util_build_component_from_details;
 
+    use super::common::caldav_server::CaldavServer;
     use super::common::simple_server::GcalSimpleServer;
     use super::{EDS_BUS_ENV, EDS_ROOT_ENV, EDS_SERVICES, SCREENSHOTS_ENV};
 
@@ -727,10 +732,10 @@ mod eds {
         }
     }
 
-    /// Renders `window` to `<screenshots dir>/<name>`.
+    /// Renders `window` (or a popover) to `<screenshots dir>/<name>`.
     /// Only when `KIWI_TEST_SCREENSHOTS_DIR` is set: capturing a window with a dialog open
     /// sometimes yields an empty snapshot, so plain test runs check the views without it.
-    fn save_png(window: &GcalWindow, name: &str) -> Option<PathBuf> {
+    fn save_png(window: &impl IsA<gtk::Widget>, name: &str) -> Option<PathBuf> {
         let dir = PathBuf::from(std::env::var_os(SCREENSHOTS_ENV)?);
         iterate_for(500);
         // The paintable can come back empty right after a dialog is presented: retry a while.
@@ -1212,6 +1217,221 @@ mod eds {
 
         calendar.source().remove_sync(gio::Cancellable::NONE).unwrap();
         wait_for("the removal", 30, || online().is_none());
+        window.destroy();
+    }
+
+    /*
+     * Invitations in a CalDAV calendar are listed until answered, and the answer reaches the server
+     */
+
+    /// An invitation from Ana to "me" and Bo, `days` from now at 10:00 UTC.
+    fn invitation(uid: &str, summary: &str, days: i32, lines: &str) -> String {
+        let day = glib::DateTime::now_utc().unwrap().add_days(days).unwrap().format("%Y%m%d").unwrap();
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{day}T100000Z\r\nDTEND:{day}T110000Z\r\n\
+             SEQUENCE:3\r\nSUMMARY:{summary}\r\nORGANIZER;CN=Ana:mailto:ana@example.org\r\n\
+             ATTENDEE;CN=Ana;PARTSTAT=ACCEPTED:mailto:ana@example.org\r\n\
+             ATTENDEE;CN=Bo;PARTSTAT=NEEDS-ACTION:mailto:bo@example.org\r\n\
+             ATTENDEE;CN=Me;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:me@example.org\r\n{lines}END:VEVENT\r\n"
+        )
+    }
+
+    /// The PARTSTAT of `address` in each event of `text`.
+    fn statuses(text: &str, address: &str) -> Vec<String> {
+        let text = text.replace("\r\n ", "");
+        let attendees = text.lines().filter(|line| line.starts_with("ATTENDEE") && line.ends_with(address));
+        attendees
+            .map(|line| line.split([';', ':']).find_map(|part| part.strip_prefix("PARTSTAT=")).unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    #[gtk::test]
+    #[ignore = "runs on a private D-Bus session bus through isolated_eds"]
+    fn t5_invitations() {
+        if !init() {
+            return;
+        }
+
+        let changed_occurrence = {
+            let day = glib::DateTime::now_utc().unwrap().add_days(10).unwrap().format("%Y%m%d").unwrap();
+            invitation("series", "Moved choir", 11, &format!("RECURRENCE-ID:{day}T100000Z\r\n"))
+        };
+        let server = CaldavServer::start(&[
+            ("dinner", invitation("dinner", "Dinner", 2, "X-CUSTOM:kept\r\n")),
+            ("series", invitation("series", "Choir", 3, "RRULE:FREQ=WEEKLY;COUNT=10\r\n") + &changed_occurrence),
+            ("moving", invitation("moving", "Moving day", 5, "")),
+            // Invited to one occurrence only, the series is not here
+            ("once", invitation("once", "Guest evening", 12, "RECURRENCE-ID:20300101T100000Z\r\n")),
+            ("answered", invitation("answered", "Answered", 2, "").replace("NEEDS-ACTION;RSVP", "ACCEPTED;RSVP")),
+            ("own", invitation("own", "Own party", 2, "").replace("ORGANIZER;CN=Ana:mailto:ana", "ORGANIZER:mailto:me")),
+            ("past", invitation("past", "Past", -9, "")),
+        ]);
+
+        let app = application();
+        let manager = app.context().manager();
+        let now = glib::DateTime::now_local().unwrap();
+        let window = present_window(&app, &now);
+        let inbox = find::<GcalInboxButton>(&window);
+        let listed = || -> Vec<String> {
+            find_all::<GcalInvitationRow>(&inbox).iter().map(|row| row.event().summary().to_string()).collect()
+        };
+        // The number on the button
+        let count = || -> Option<String> {
+            let label = find_all::<gtk::Label>(&inbox).into_iter().find(|label| label.has_css_class("numeric")).unwrap();
+            label.is_visible().then(|| label.label().to_string())
+        };
+        assert!(listed().is_empty());
+        assert_eq!(count(), None);
+
+        let source = eds::ESource::new_scratch().unwrap();
+        source.set_parent(Some("caldav-stub"));
+        source.set_display_name("Invitations");
+        source.get_extension::<eds::ESourceCalendar>(eds::E_SOURCE_EXTENSION_CALENDAR).set_backend_name(Some("caldav"));
+        let webdav = source.get_extension::<eds::ESourceWebdav>(eds::E_SOURCE_EXTENSION_WEBDAV_BACKEND);
+        webdav.set_uri(Some(&server.uri()));
+        webdav.set_email_address(Some("me@example.org"));
+        let registry = eds::ESourceRegistry::new_sync(gio::Cancellable::NONE).unwrap().unwrap();
+        registry.commit_source_sync(&source, gio::Cancellable::NONE).unwrap();
+
+        // Sorted by date, the series once and its changed occurrence by itself
+        wait_or(
+            "the invitations",
+            60,
+            || listed() == ["Dinner", "Choir", "Moving day", "Moved choir", "Guest evening"],
+            || format!("{:?} {}", listed(), server.log()),
+        );
+        assert_eq!(count().as_deref(), Some("5"));
+        assert!(has_label(&inbox, "From Ana"));
+        let calendar = manager.calendars().into_iter().find(|calendar| calendar.name().as_deref() == Some("Invitations")).unwrap();
+        assert_eq!(calendar.user_address().as_deref(), Some("me@example.org"));
+
+        let menu_button = find::<gtk::MenuButton>(&inbox);
+        menu_button.popup();
+        let popover = menu_button.popover().unwrap();
+        save_png(&window, "invitations-window.png");
+        save_png(&popover, "invitations-popover.png");
+
+        let answer = |summary: &str, label: &str| {
+            let row = find_all::<GcalInvitationRow>(&inbox).into_iter().find(|row| row.event().summary() == summary).unwrap();
+            button_labelled(&row, label).unwrap().emit_clicked();
+        };
+
+        answer("Guest evening", "_Accept");
+        wait_for("the answer to the single occurrence", 30, || server.puts().len() == 1 && listed().len() == 4);
+        let put = server.puts().remove(0);
+        assert_eq!((put.name.as_str(), put.status), ("once", 204));
+        assert_eq!(put.body.matches("BEGIN:VEVENT").count(), 1, "{}", put.body);
+        assert!(put.body.contains("RECURRENCE-ID:20300101T100000Z"), "{}", put.body);
+        assert_eq!(statuses(&put.body, "me@example.org"), ["ACCEPTED"]);
+
+        // Only the own answer changes, and the save depends on the version it was based on
+        answer("Dinner", "_Accept");
+        wait_for("the answer", 30, || server.puts().len() == 2 && listed() == ["Choir", "Moving day", "Moved choir"]);
+        let put = server.puts().remove(1);
+        assert_eq!((put.name.as_str(), put.if_match.as_deref(), put.status), ("dinner", Some("\"1\""), 204));
+        assert_eq!(statuses(&put.body, "me@example.org"), ["ACCEPTED"]);
+        assert_eq!(statuses(&put.body, "ana@example.org"), ["ACCEPTED"]);
+        assert_eq!(statuses(&put.body, "bo@example.org"), ["NEEDS-ACTION"]);
+        assert!(put.body.contains("SEQUENCE:3\r\n") && put.body.contains("X-CUSTOM:kept\r\n"), "{}", put.body);
+        assert!(!put.body.contains("SCHEDULE-AGENT"), "{}", put.body);
+        assert_eq!(count().as_deref(), Some("3"));
+
+        // The series and its changed occurrence are answered separately
+        answer("Choir", "_Tentative");
+        wait_for("the answer to the series", 30, || server.puts().len() == 3 && listed() == ["Moving day", "Moved choir"]);
+        let put = server.puts().remove(2);
+        assert_eq!((put.name.as_str(), put.status), ("series", 204));
+        assert_eq!(put.body.matches("BEGIN:VEVENT").count(), 2, "{}", put.body);
+        let mut answers = statuses(&put.body, "me@example.org");
+        answers.sort();
+        assert_eq!(answers, ["NEEDS-ACTION", "TENTATIVE"]);
+
+        answer("Moved choir", "_Decline");
+        wait_for("the answer to the occurrence", 30, || server.puts().len() == 4 && listed() == ["Moving day"]);
+        let put = server.puts().remove(3);
+        assert_eq!(put.body.matches("BEGIN:VEVENT").count(), 2, "{}", put.body);
+        assert_eq!(put.body.matches("RRULE").count(), 1, "{}", put.body);
+        let mut answers = statuses(&put.body, "me@example.org");
+        answers.sort();
+        assert_eq!(answers, ["DECLINED", "TENTATIVE"]);
+        // Declined events stay in the calendar
+        let month_view = find::<GcalMonthView>(&window);
+        wait_for("the declined event", 30, || {
+            let widgets = find_all::<GcalEventWidget>(&month_view);
+            widgets.iter().any(|widget| widget.is_mapped() && widget.has_css_class("declined"))
+        });
+        save_png(&window, "invitations-declined.png");
+
+        // The organizer changed the event meanwhile: nothing is overwritten, the new version arrives
+        server.set("moving", &invitation("moving", "Moving day, new address", 6, ""));
+        answer("Moving day", "_Accept");
+        wait_for("the newer version", 30, || listed() == ["Moving day, new address"]);
+        assert_eq!(server.puts().last().map(|put| put.status), Some(412));
+        assert!(server.get("moving").contains("new address"));
+        wait_for("the toast", 10, || has_label(&window, "Could not save the answer. Try again after the calendar has synchronized."));
+        let buttons = find::<GcalResponseButtons>(&inbox);
+        assert!(buttons.is_sensitive() && find_all::<gtk::ToggleButton>(&buttons).iter().all(|button| !button.is_active()));
+        answer("Moving day, new address", "_Accept");
+        wait_for("the answer to the newer version", 30, || listed().is_empty());
+        assert_eq!(statuses(&server.get("moving"), "me@example.org"), ["ACCEPTED"]);
+        assert_eq!(count(), None);
+        save_png(&popover, "invitations-empty.png");
+        menu_button.popdown();
+
+        // The preview of an event shows the answer and can change it, for the series from any occurrence
+        let subscriber = TestSubscriber::new(&app, &local_range(&now, &now.add_days(80).unwrap()));
+        let occurrences = || subscriber.named("Choir");
+        wait_or("the series", 30, || occurrences().len() == 9, || subscriber.describe_all());
+        let event = occurrences().into_iter().max_by_key(|event| event.date_start()).unwrap();
+        window.set_property("active-date", event.date_start().to_local().unwrap());
+        let widget = || month_view.children_by_uuid(GcalRecurrenceModType::ThisOnly, &event.uid()).into_iter().next();
+        wait_for("the event widget", 30, || widget().is_some());
+        assert!(widget().unwrap().has_css_class("tentative"));
+        save_png(&window, "invitations-month.png");
+        window.open_event_by_uuid(&event.uid());
+        let preview = find::<GcalEventPopover>(&widget().unwrap());
+        let buttons = find::<GcalResponseButtons>(&preview);
+        assert!(buttons.is_mapped());
+        let active = || -> Vec<String> {
+            let buttons = find_all::<gtk::ToggleButton>(&buttons);
+            buttons.iter().filter(|button| button.is_active()).map(|button| button.label().unwrap().to_string()).collect()
+        };
+        assert_eq!(active(), ["_Tentative"]);
+        save_png(&preview, "invitations-preview.png");
+
+        // The current answer again saves nothing
+        let n_puts = server.puts().len();
+        button_labelled(&buttons, "_Tentative").unwrap().emit_clicked();
+        assert_eq!(active(), ["_Tentative"]);
+        iterate_for(500);
+        assert_eq!(server.puts().len(), n_puts);
+
+        button_labelled(&buttons, "_Accept").unwrap().emit_clicked();
+        wait_for("the changed answer", 30, || server.puts().len() == n_puts + 1);
+        let put = server.puts().pop().unwrap();
+        assert_eq!(put.status, 204);
+        let mut answers = statuses(&put.body, "me@example.org");
+        answers.sort();
+        assert_eq!(answers, ["ACCEPTED", "DECLINED"]);
+        wait_for("the accepted series", 30, || {
+            occurrences().len() == 9 && widget().is_some_and(|widget| !widget.has_css_class("tentative"))
+        });
+        // Answering closes the preview
+        assert!(!preview.is_mapped());
+
+        // A new invitation arrives with a sync
+        server.set("new", &invitation("new", "New", 4, ""));
+        manager.refresh();
+        wait_for("the new invitation", 30, || listed() == ["New"]);
+
+        // On a new day the calendars are looked through again
+        let (added, removed) = count_changes(&app.context().invitations().model());
+        app.context().clock().emit_by_name::<()>("day-changed", &[]);
+        wait_for("the new day's invitations", 30, || listed() == ["New"] && (added.get(), removed.get()) == (1, 1));
+
+        subscriber.unsubscribe(&app);
+        calendar.source().remove_sync(gio::Cancellable::NONE).unwrap();
+        wait_for("the removal", 30, || listed().is_empty());
         window.destroy();
     }
 

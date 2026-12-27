@@ -23,6 +23,7 @@ use gio::prelude::*;
 use glib::subclass::prelude::*;
 
 use crate::core::clock::GcalClock;
+use crate::core::invitations::GcalInvitations;
 use crate::core::manager::GcalManager;
 use crate::core::time_zone_monitor::GcalTimeZoneMonitor;
 use crate::enums::GcalTimeFormat;
@@ -72,6 +73,7 @@ mod imp {
 
         pub(super) clock: OnceCell<GcalClock>,
         pub(super) manager: OnceCell<GcalManager>,
+        pub(super) invitations: OnceCell<GcalInvitations>,
         pub(super) search_engine: RefCell<Option<GcalSearchEngine>>,
         pub(super) settings: OnceCell<gio::Settings>,
         #[property(get, explicit_notify, builder(GcalTimeFormat::Format24h))]
@@ -127,7 +129,9 @@ mod imp {
                 }
             }
 
-            let _ = self.manager.set(GcalManager::new());
+            let manager = GcalManager::new();
+            let _ = self.invitations.set(GcalInvitations::new(&manager, &self.obj().clock()));
+            let _ = self.manager.set(manager);
         }
     }
 
@@ -299,6 +303,10 @@ impl GcalContext {
 
     pub fn manager(&self) -> GcalManager {
         self.imp().manager.get().expect("constructed").clone()
+    }
+
+    pub fn invitations(&self) -> GcalInvitations {
+        self.imp().invitations.get().expect("constructed").clone()
     }
 
     /// Created by `startup()`; do not call before it.

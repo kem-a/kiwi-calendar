@@ -30,6 +30,7 @@ use crate::core::context::GcalContext;
 use crate::core::event::GcalEvent;
 use crate::enums::GcalTimeFormat;
 use crate::gui::meeting_row::GcalMeetingRow;
+use crate::gui::response_buttons::GcalResponseButtons;
 use crate::i18n::{c_format, gettext, gettext_noop};
 use crate::utils::utils::{gcal_default_application, gcal_util_extract_meeting_url};
 
@@ -258,6 +259,40 @@ fn format_single_day(start_dt: &glib::DateTime, end_dt: &glib::DateTime, show_ti
     }
 }
 
+/// The local start and end of `event`, for example "Today, 19:00 – 22:00".
+pub(crate) fn format_event_date_time(event: &GcalEvent) -> String {
+    let all_day = event.all_day();
+    let multiday = event.is_multiday();
+    let show_hours = !all_day;
+
+    let (start_dt, end_dt) = if all_day {
+        (event.date_start(), event.date_end())
+    } else {
+        (
+            event.date_start().to_local().expect("date in the GDateTime range"),
+            event.date_end().to_local().expect("date in the GDateTime range"),
+        )
+    };
+
+    if multiday {
+        let show_year = start_dt.year() != end_dt.year();
+        let start_str = format_multiday_date(&start_dt, show_year, show_hours);
+
+        let real_end_dt = if !show_hours {
+            end_dt.add_days(-1).expect("date in the GDateTime range")
+        } else {
+            end_dt
+        };
+
+        let end_str = format_multiday_date(&real_end_dt, show_year, show_hours);
+
+        // Translators: %1$s is the start date, and %2$s. For example: June 21 – November 29, 2022
+        c_format(&gettext("%1$s – %2$s"), &[&start_str, &end_str])
+    } else {
+        format_single_day(&start_dt, &end_dt, show_hours)
+    }
+}
+
 mod imp {
     use super::*;
 
@@ -286,6 +321,10 @@ mod imp {
         pub(super) summary_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) read_only_icon: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub(super) response_box: TemplateChild<gtk::Widget>,
+        #[template_child]
+        pub(super) response_buttons: TemplateChild<GcalResponseButtons>,
 
         pub(super) event: RefCell<Option<GcalEvent>>,
     }
@@ -297,6 +336,8 @@ mod imp {
         type ParentType = gtk::Popover;
 
         fn class_init(klass: &mut Self::Class) {
+            GcalResponseButtons::ensure_type();
+
             klass.bind_template();
             klass.bind_template_callbacks();
         }
@@ -382,38 +423,7 @@ mod imp {
         pub(super) fn update_date_time_label(&self) {
             let event = self.event.borrow().clone().expect("GcalEventPopover has an event");
 
-            let all_day = event.all_day();
-            let multiday = event.is_multiday();
-            let show_hours = !all_day;
-
-            let (start_dt, end_dt) = if all_day {
-                (event.date_start(), event.date_end())
-            } else {
-                (
-                    event.date_start().to_local().expect("date in the GDateTime range"),
-                    event.date_end().to_local().expect("date in the GDateTime range"),
-                )
-            };
-
-            let string = if multiday {
-                let show_year = start_dt.year() != end_dt.year();
-                let start_str = format_multiday_date(&start_dt, show_year, show_hours);
-
-                let real_end_dt = if !show_hours {
-                    end_dt.add_days(-1).expect("date in the GDateTime range")
-                } else {
-                    end_dt
-                };
-
-                let end_str = format_multiday_date(&real_end_dt, show_year, show_hours);
-
-                // Translators: %1$s is the start date, and %2$s. For example: June 21 – November 29, 2022
-                c_format(&gettext("%1$s – %2$s"), &[&start_str, &end_str])
-            } else {
-                format_single_day(&start_dt, &end_dt, show_hours)
-            };
-
-            self.date_time_label.set_label(&string);
+            self.date_time_label.set_label(&format_event_date_time(&event));
         }
 
         fn update_placeholder_label(&self) {
@@ -483,6 +493,10 @@ mod imp {
             self.update_placeholder_label();
             self.update_date_time_label();
             self.update_decorations(event);
+
+            let calendar_is_read_only = event.calendar().is_some_and(|calendar| calendar.is_read_only());
+            self.response_box.set_visible(event.response().is_some() && !calendar_is_read_only);
+            self.response_buttons.set_event(event);
 
             self.action_button.grab_focus();
         }

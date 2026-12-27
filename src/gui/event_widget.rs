@@ -27,7 +27,7 @@ use crate::core::calendar::GcalCalendar;
 use crate::core::clock::GcalClock;
 use crate::core::context::GcalContext;
 use crate::core::event::GcalEvent;
-use crate::enums::{GcalTimeFormat, GcalTimestampPolicy};
+use crate::enums::{GcalEventAttendeePartStat, GcalTimeFormat, GcalTimestampPolicy};
 use crate::gui::event_popover::GcalEventPopover;
 use crate::gui::fading_label::GcalFadingLabel;
 use crate::gui::overflow_bin::{GcalOverflowBin, GcalOverflowBinExt};
@@ -273,6 +273,8 @@ mod imp {
             obj.remove_css_class("slanted-start");
             obj.remove_css_class("slanted-end");
             obj.remove_css_class("timed");
+            obj.remove_css_class("tentative");
+            obj.remove_css_class("declined");
 
             // If the event's dates differs from the widget's dates,
             // add a slanted edge class at the widget.
@@ -308,6 +310,15 @@ mod imp {
 
             if timed {
                 obj.add_css_class("timed");
+            }
+
+            // Invitations the user did not accept
+            match event.response() {
+                Some(GcalEventAttendeePartStat::NeedsAction | GcalEventAttendeePartStat::Tentative) => {
+                    obj.add_css_class("tentative");
+                }
+                Some(GcalEventAttendeePartStat::Declined) => obj.add_css_class("declined"),
+                _ => {}
             }
         }
 

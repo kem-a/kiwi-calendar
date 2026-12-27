@@ -197,6 +197,20 @@ template $GcalEventPopover: Popover {
           ]
         }
       }
+
+      Box response_box {
+        orientation: vertical;
+        visible: false;
+
+        Separator {}
+
+        $GcalResponseButtons response_buttons {
+          margin-top: 12;
+          margin-bottom: 12;
+          margin-start: 18;
+          margin-end: 18;
+        }
+      }
     };
   };
 }

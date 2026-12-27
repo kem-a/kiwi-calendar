@@ -5,6 +5,7 @@ pub mod context;
 pub mod event;
 pub mod event_attendee;
 pub mod event_organizer;
+pub mod invitations;
 pub mod log;
 pub mod manager;
 pub mod range;

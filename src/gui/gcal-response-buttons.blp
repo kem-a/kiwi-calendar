@@ -1,0 +1,27 @@
+using Gtk 4.0;
+
+template $GcalResponseButtons: Box {
+  homogeneous: true;
+
+  styles [
+    "linked",
+  ]
+
+  ToggleButton accept_button {
+    label: C_("Answer to an invitation", "_Accept");
+    use-underline: true;
+    clicked => $on_accept_clicked_cb() swapped;
+  }
+
+  ToggleButton tentative_button {
+    label: C_("Answer to an invitation", "_Tentative");
+    use-underline: true;
+    clicked => $on_tentative_clicked_cb() swapped;
+  }
+
+  ToggleButton decline_button {
+    label: C_("Answer to an invitation", "_Decline");
+    use-underline: true;
+    clicked => $on_decline_clicked_cb() swapped;
+  }
+}

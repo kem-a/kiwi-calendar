@@ -52,8 +52,10 @@ src/gui/gcal-calendar-list.blp
 src/gui/gcal-calendar-navigation-button.blp
 src/gui/gcal-event-popover.blp
 src/gui/gcal-event-widget.blp
+src/gui/gcal-inbox-button.blp
 src/gui/gcal-meeting-row.blp
 src/gui/gcal-quick-add-popover.blp
+src/gui/gcal-response-buttons.blp
 src/gui/gcal-search-button.blp
 src/gui/gcal-sync-indicator.blp
 src/gui/gcal-weather-settings.blp
@@ -63,8 +65,10 @@ src/gui/importer/gcal-import-file-row.blp
 src/gui/importer/import_dialog.rs
 src/gui/importer/import_file_row.rs
 src/gui/importer/importer.rs
+src/gui/invitation_row.rs
 src/gui/meeting_row.rs
 src/gui/quick_add_popover.rs
+src/gui/response_buttons.rs
 src/gui/search_button.rs
 src/gui/shortcuts-dialog.blp
 src/gui/views/agenda_view.rs

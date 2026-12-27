@@ -12,6 +12,8 @@ need manual safe wrapper:
   e_cal_client_get_object_list_sync
   e_cal_client_get_object_sync
   e_cal_client_get_timezone_sync
+  e_cal_client_get_view
+  e_cal_client_get_view_finish
   e_cal_client_get_view_sync
   e_cal_client_modify_object
   e_cal_client_modify_object_finish
@@ -20,6 +22,7 @@ need manual safe wrapper:
   e_cal_component_datetime_new_take
   e_cal_component_set_descriptions
   e_cal_component_set_rrules
+  e_client_get_backend_property_sync
   e_client_refresh
   e_client_refresh_finish
   e_named_parameters_free

@@ -1,0 +1,40 @@
+using Gtk 4.0;
+
+template $GcalInvitationRow: ListBoxRow {
+  selectable: false;
+
+  child: Box {
+    orientation: vertical;
+    margin-top: 12;
+    margin-bottom: 12;
+    margin-start: 12;
+    margin-end: 12;
+
+    Label summary_label {
+      xalign: 0.0;
+      ellipsize: end;
+
+      styles [
+        "heading",
+      ]
+    }
+
+    Label date_label {
+      xalign: 0.0;
+      ellipsize: end;
+    }
+
+    Label organizer_label {
+      xalign: 0.0;
+      ellipsize: end;
+
+      styles [
+        "dimmed",
+      ]
+    }
+
+    $GcalResponseButtons response_buttons {
+      margin-top: 12;
+    }
+  };
+}

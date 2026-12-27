@@ -1041,9 +1041,19 @@ mod imp {
                 let mut cached_events = self.events.borrow_mut();
 
                 for event in events {
-                    if let Some(old_event) = cached_events.get_mut(event.uid().as_str()) {
-                        old_events.push(std::mem::replace(old_event, event.clone()));
-                        new_events.push(event);
+                    let uid = event.uid();
+                    let Some(cached_event) = cached_events.get_mut(uid.as_str()) else {
+                        continue;
+                    };
+
+                    // One batch can bring several versions of an event
+                    let old_event = std::mem::replace(cached_event, event.clone());
+                    match new_events.iter().position(|e: &GcalEvent| e.uid() == uid) {
+                        Some(index) => new_events[index] = event,
+                        None => {
+                            old_events.push(old_event);
+                            new_events.push(event);
+                        }
                     }
                 }
             }
@@ -1301,9 +1311,15 @@ mod tests {
         assert_eq!(items(), [a.clone(), c.clone(), d.clone(), new_b.clone()]);
         assert_eq!(changes.take(), [(1, 1, 0), (3, 0, 1)]);
 
+        // Updated twice at once, only the last version stays
+        let newer_b = event("b");
+        imp.update_events_in_idle(vec![event("b"), newer_b.clone()]);
+        assert_eq!(items(), [a.clone(), c.clone(), d.clone(), newer_b.clone()]);
+        assert_eq!(changes.take(), [(3, 1, 0), (3, 0, 1)]);
+
         // One change, although the event between the removed ones stays
         imp.remove_events_from_timeline_in_idle(vec![d.uid().into(), a.uid().into(), "unknown".into()]);
-        assert_eq!(items(), [c.clone(), new_b.clone()]);
+        assert_eq!(items(), [c.clone(), newer_b.clone()]);
         assert_eq!(changes.take(), [(0, 3, 1)]);
 
         imp.remove_all_events();

@@ -72,6 +72,21 @@ pub trait EClientExtManual: IsA<EClient> + 'static {
             ffi::e_client_refresh(obj, cancellable_ptr(cancellable), cb, data)
         });
     }
+
+    fn get_backend_property_sync(&self, name: &str, cancellable: Option<&gio::Cancellable>) -> AsyncResult<Option<glib::GString>> {
+        unsafe {
+            let mut e = ptr::null_mut();
+            let mut value: *mut c_char = ptr::null_mut();
+            ffi::e_client_get_backend_property_sync(
+                self.as_ref().to_glib_none().0,
+                name.to_glib_none().0,
+                &mut value,
+                cancellable_ptr(cancellable),
+                &mut e,
+            );
+            error_or(e, || from_glib_full(value))
+        }
+    }
 }
 impl<O: IsA<EClient>> EClientExtManual for O {}
 
@@ -237,6 +252,19 @@ pub trait ECalClientExtManual: IsA<ECalClient> + 'static {
             // out_zone is transfer none: the client owns the timezone
             error_or(e, || from_glib_none(out))
         }
+    }
+
+    fn get_view<F: FnOnce(AsyncResult<ECalClientView>) + 'static>(&self, sexp: &str, cancellable: Option<&gio::Cancellable>, callback: F) {
+        unsafe fn finish(s: *mut glib::gobject_ffi::GObject, r: *mut gio::ffi::GAsyncResult) -> AsyncResult<ECalClientView> {
+            let mut e = ptr::null_mut();
+            let mut out: *mut ffi::ECalClientView = ptr::null_mut();
+            unsafe { ffi::e_cal_client_get_view_finish(s as *mut _, r, &mut out, &mut e) };
+            error_or(e, || unsafe { from_glib_full(out) })
+        }
+        let obj = self.as_ref().to_glib_none().0;
+        run_async(callback, finish, |cb, data| unsafe {
+            ffi::e_cal_client_get_view(obj, sexp.to_glib_none().0, cancellable_ptr(cancellable), cb, data)
+        });
     }
 
     fn get_view_sync(&self, sexp: &str, cancellable: Option<&gio::Cancellable>) -> AsyncResult<ECalClientView> {

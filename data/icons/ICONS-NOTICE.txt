@@ -15,3 +15,4 @@ App icons: data/icons/hicolor/ and data/icons/io.github.kem_a.kiwicalendar.Sourc
 
 Symbolic icons: src/gui/icons/ (built into the program)
   From GNOME Calendar, unchanged, under GPL-3.0-or-later as part of it.
+  Except inbox-symbolic.svg, drawn for Kiwi Calendar, GPL-3.0-or-later.

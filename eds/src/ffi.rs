@@ -430,6 +430,21 @@ pub const I_CAL_XLICMIMEENCODING_PROPERTY: ICalPropertyKind = 97;
 pub const I_CAL_XLICMIMEFILENAME_PROPERTY: ICalPropertyKind = 98;
 pub const I_CAL_XLICMIMEOPTINFO_PROPERTY: ICalPropertyKind = 99;
 pub const I_CAL_NO_PROPERTY: ICalPropertyKind = 100;
+pub type ICalPropertyStatus = c_int;
+pub const I_CAL_STATUS_X: ICalPropertyStatus = 10900;
+pub const I_CAL_STATUS_TENTATIVE: ICalPropertyStatus = 10901;
+pub const I_CAL_STATUS_CONFIRMED: ICalPropertyStatus = 10902;
+pub const I_CAL_STATUS_COMPLETED: ICalPropertyStatus = 10903;
+pub const I_CAL_STATUS_NEEDSACTION: ICalPropertyStatus = 10904;
+pub const I_CAL_STATUS_CANCELLED: ICalPropertyStatus = 10905;
+pub const I_CAL_STATUS_INPROCESS: ICalPropertyStatus = 10906;
+pub const I_CAL_STATUS_DRAFT: ICalPropertyStatus = 10907;
+pub const I_CAL_STATUS_FINAL: ICalPropertyStatus = 10908;
+pub const I_CAL_STATUS_SUBMITTED: ICalPropertyStatus = 10909;
+pub const I_CAL_STATUS_PENDING: ICalPropertyStatus = 10910;
+pub const I_CAL_STATUS_FAILED: ICalPropertyStatus = 10911;
+pub const I_CAL_STATUS_DELETED: ICalPropertyStatus = 10912;
+pub const I_CAL_STATUS_NONE: ICalPropertyStatus = 10999;
 #[repr(C)]
 pub struct ICalRecurrence {
     _data: [u8; 0],
@@ -467,6 +482,8 @@ unsafe extern "C" {
     pub fn e_cal_client_get_object_list_sync(client: *mut ECalClient, sexp: *const c_char, out_icalcomps: *mut *mut glib::ffi::GSList, cancellable: *mut gio::ffi::GCancellable, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     pub fn e_cal_client_get_object_sync(client: *mut ECalClient, uid: *const c_char, rid: *const c_char, out_icalcomp: *mut *mut ICalComponent, cancellable: *mut gio::ffi::GCancellable, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     pub fn e_cal_client_get_timezone_sync(client: *mut ECalClient, tzid: *const c_char, out_zone: *mut *mut ICalTimezone, cancellable: *mut gio::ffi::GCancellable, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
+    pub fn e_cal_client_get_view(client: *mut ECalClient, sexp: *const c_char, cancellable: *mut gio::ffi::GCancellable, callback: gio::ffi::GAsyncReadyCallback, user_data: glib::ffi::gpointer);
+    pub fn e_cal_client_get_view_finish(client: *mut ECalClient, result: *mut gio::ffi::GAsyncResult, out_view: *mut *mut ECalClientView, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     pub fn e_cal_client_get_view_sync(client: *mut ECalClient, sexp: *const c_char, out_view: *mut *mut ECalClientView, cancellable: *mut gio::ffi::GCancellable, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     pub fn e_cal_client_modify_object(client: *mut ECalClient, icalcomp: *mut ICalComponent, mod_: ECalObjModType, opflags: ECalOperationFlags, cancellable: *mut gio::ffi::GCancellable, callback: gio::ffi::GAsyncReadyCallback, user_data: glib::ffi::gpointer);
     pub fn e_cal_client_modify_object_finish(client: *mut ECalClient, result: *mut gio::ffi::GAsyncResult, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
@@ -560,9 +577,11 @@ unsafe extern "C" {
     pub fn e_cal_component_text_new(value: *const c_char, altrep: *const c_char) -> *mut ECalComponentText;
     pub fn e_cal_util_component_has_recurrences(icalcomp: *mut ICalComponent) -> glib::ffi::gboolean;
     pub fn e_cal_util_component_is_instance(icalcomp: *mut ICalComponent) -> glib::ffi::gboolean;
+    pub fn e_cal_util_get_property_email(prop: *mut ICalProperty) -> *const c_char;
     pub fn e_cal_util_new_top_level() -> *mut ICalComponent;
     pub fn e_client_check_capability(client: *mut EClient, capability: *const c_char) -> glib::ffi::gboolean;
     pub fn e_client_check_refresh_supported(client: *mut EClient) -> glib::ffi::gboolean;
+    pub fn e_client_get_backend_property_sync(client: *mut EClient, prop_name: *const c_char, prop_value: *mut *mut c_char, cancellable: *mut gio::ffi::GCancellable, error: *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     pub fn e_client_get_source(client: *mut EClient) -> *mut ESource;
     pub fn e_client_is_readonly(client: *mut EClient) -> glib::ffi::gboolean;
     pub fn e_client_refresh(client: *mut EClient, cancellable: *mut gio::ffi::GCancellable, callback: gio::ffi::GAsyncReadyCallback, user_data: glib::ffi::gpointer);
@@ -676,6 +695,8 @@ unsafe extern "C" {
     pub fn i_cal_component_get_first_real_component(c: *mut ICalComponent) -> *mut ICalComponent;
     pub fn i_cal_component_get_location(comp: *mut ICalComponent) -> *const c_char;
     pub fn i_cal_component_get_next_component(component: *mut ICalComponent, kind: ICalComponentKind) -> *mut ICalComponent;
+    pub fn i_cal_component_get_next_property(component: *mut ICalComponent, kind: ICalPropertyKind) -> *mut ICalProperty;
+    pub fn i_cal_component_get_status(comp: *mut ICalComponent) -> ICalPropertyStatus;
     pub fn i_cal_component_get_summary(comp: *mut ICalComponent) -> *const c_char;
     pub fn i_cal_component_get_uid(comp: *mut ICalComponent) -> *const c_char;
     pub fn i_cal_component_isa(component: *const ICalComponent) -> ICalComponentKind;
@@ -693,8 +714,10 @@ unsafe extern "C" {
     pub fn i_cal_duration_set_minutes(duration: *mut ICalDuration, minutes: c_uint);
     pub fn i_cal_parameter_get_tzid(value: *const ICalParameter) -> *const c_char;
     pub fn i_cal_parser_parse_string(str: *const c_char) -> *mut ICalComponent;
+    pub fn i_cal_property_get_parameter_as_string(prop: *mut ICalProperty, name: *const c_char) -> *mut c_char;
     pub fn i_cal_property_get_rrule(prop: *mut ICalProperty) -> *mut ICalRecurrence;
     pub fn i_cal_property_new_rrule(v: *mut ICalRecurrence) -> *mut ICalProperty;
+    pub fn i_cal_property_set_parameter_from_string(prop: *mut ICalProperty, name: *const c_char, value: *const c_char);
     pub fn i_cal_property_set_rrule(prop: *mut ICalProperty, v: *mut ICalRecurrence);
     pub fn i_cal_recurrence_get_count(recur: *mut ICalRecurrence) -> c_int;
     pub fn i_cal_recurrence_get_freq(recur: *mut ICalRecurrence) -> ICalRecurrenceFrequency;

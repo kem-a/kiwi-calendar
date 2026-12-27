@@ -30,8 +30,10 @@ use glib::subclass::prelude::*;
 
 use crate::core::calendar::{GcalCalendar, GcalCalendarError, GcalCalendarExt};
 use crate::core::event::GcalEvent;
+use crate::core::invitations::set_response;
 use crate::core::recurrence::GcalRecurrenceModType;
 use crate::core::timeline::GcalTimeline;
+use crate::enums::GcalEventAttendeePartStat;
 
 const G_LOG_DOMAIN: &str = "GcalManager";
 
@@ -352,6 +354,31 @@ fn on_event_created(manager: &GcalManager, event: &GcalEvent, result: Result<Opt
     }
 }
 
+/// The stored component of `event` with the answer set, and how to save it.
+fn prepare_response(
+    event: &GcalEvent,
+    response: GcalEventAttendeePartStat,
+) -> Result<(eds::ICalComponent, eds::ECalClient, eds::ffi::ECalObjModType), glib::Error> {
+    let not_found = || glib::Error::new(gio::IOErrorEnum::NotFound, "Not an invitation");
+
+    let calendar = event.calendar().ok_or_else(not_found)?;
+    let client = calendar.client().ok_or_else(not_found)?;
+    let address = calendar.user_address().ok_or_else(not_found)?;
+    let component = event.component();
+    let id = component.get_id().ok_or_else(not_found)?;
+
+    // Occurrences expanded from a series have its rule, changed ones do not
+    let rid = if component.has_recurrences() { None } else { id.get_rid() };
+    let icalcomp = client.get_object_sync(&id.get_uid().ok_or_else(not_found)?, rid.as_deref(), None)?;
+
+    if !set_response(&icalcomp, &address, response) {
+        return Err(not_found());
+    }
+
+    let mod_ = if rid.is_some() { eds::ffi::E_CAL_OBJ_MOD_THIS } else { eds::ffi::E_CAL_OBJ_MOD_ALL };
+    Ok((icalcomp, client, mod_))
+}
+
 fn show_source_error(where_: &str, what: &str, source: &eds::ESource, error: &glib::Error) {
     if error.matches(gio::IOErrorEnum::Cancelled) {
         return;
@@ -586,6 +613,40 @@ impl GcalManager {
                 if let Err(error) = result {
                     glib::g_warning!(G_LOG_DOMAIN, "Error updating component: {}", error.message());
                 }
+            },
+        );
+    }
+
+    /// Saves the user's answer to the invitation `event`; the calendar's server tells the organizer.
+    /// For an occurrence of a series this answers the series, unless the organizer changed that
+    /// occurrence, which then has an answer of its own.
+    pub fn respond_to_event<F: FnOnce(Result<(), glib::Error>) + 'static>(
+        &self,
+        event: &GcalEvent,
+        response: GcalEventAttendeePartStat,
+        callback: F,
+    ) {
+        let (icalcomp, client, mod_) = match prepare_response(event, response) {
+            Ok(prepared) => prepared,
+            Err(error) => return callback(Err(error)),
+        };
+
+        let failed_client = client.clone();
+        client.modify_object(
+            &icalcomp,
+            mod_,
+            // The default overwrites the server's event, and with it changes by the organizer
+            // that are not here yet
+            eds::ffi::E_CAL_OPERATION_FLAG_CONFLICT_FAIL,
+            None,
+            move |result| {
+                if let Err(error) = &result {
+                    glib::g_warning!(G_LOG_DOMAIN, "Error answering invitation: {}", error.message());
+
+                    // Get the newer version, so that the next try can work
+                    failed_client.refresh(None, |_| {});
+                }
+                callback(result);
             },
         );
     }

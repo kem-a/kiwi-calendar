@@ -54,6 +54,7 @@ use crate::gui::drop_overlay::GcalDropOverlay;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_widget::{GcalEventPreviewAction, GcalEventWidget};
 use crate::gui::importer::import_dialog::GcalImportDialog;
+use crate::gui::inbox_button::GcalInboxButton;
 use crate::gui::quick_add_popover::GcalQuickAddPopover;
 use crate::gui::search_button::GcalSearchButton;
 use crate::gui::sync_indicator::GcalSyncIndicator;
@@ -180,6 +181,7 @@ mod imp {
             GcalDateChooser::ensure_type();
             GcalEventEditorDialog::ensure_type();
             GcalCalendarManagementDialog::ensure_type();
+            GcalInboxButton::ensure_type();
             GcalManager::ensure_type();
             GcalMonthView::ensure_type();
             GcalQuickAddPopover::ensure_type();
@@ -1125,6 +1127,11 @@ impl GcalWindow {
                 old_timeout_id.remove();
             }
         }
+    }
+
+    /// Shows `title` in a toast.
+    pub fn add_toast(&self, title: &str) {
+        self.imp().overlay.add_toast(adw::Toast::new(title));
     }
 
     /// Presents a `GcalImportDialog` for `files`.

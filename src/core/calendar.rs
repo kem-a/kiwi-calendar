@@ -433,6 +433,12 @@ pub trait GcalCalendarExt: IsA<GcalCalendar> + 'static {
         self.client().is_some_and(|client| client.is_readonly())
     }
 
+    /// The email address that invitations in this calendar are sent to. Local calendars have none.
+    fn user_address(&self) -> Option<glib::GString> {
+        let address = self.client()?.get_backend_property_sync("cal-email-address", None).ok()??;
+        Some(address).filter(|address| !address.is_empty())
+    }
+
     /// The `ESource` that is backing the calendar.
     fn source(&self) -> eds::ESource {
         self.upcast_ref::<GcalCalendar>().imp().source().clone()

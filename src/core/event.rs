@@ -38,9 +38,10 @@ use gtk::gdk;
 use crate::core::calendar::{GcalCalendar, GcalCalendarExt};
 use crate::core::event_attendee::GcalEventAttendee;
 use crate::core::event_organizer::GcalEventOrganizer;
+use crate::core::invitations;
 use crate::core::range::{GcalRange, GcalRangeOverlap, GcalRangeType};
 use crate::core::recurrence::GcalRecurrence;
-use crate::enums::GcalTimeFormat;
+use crate::enums::{GcalEventAttendeePartStat, GcalTimeFormat};
 use crate::gui::application::GcalApplication;
 use crate::i18n::{c_format, gettext};
 use crate::utils::date_time_utils::{
@@ -853,6 +854,16 @@ impl GcalEvent {
     /// The event organizer.
     pub fn organizer(&self) -> Option<GcalEventOrganizer> {
         self.imp().organizer.borrow().clone()
+    }
+
+    /// The user's answer to this invitation; `None` when the event is not one.
+    pub fn response(&self) -> Option<GcalEventAttendeePartStat> {
+        if self.imp().attendees.n_items() == 0 {
+            return None;
+        }
+
+        let address = self.calendar()?.user_address()?;
+        invitations::response(&self.component().get_icalcomponent()?, &address)
     }
 
     /// Checks if the alarms set by `self` and `event2` are identical.
