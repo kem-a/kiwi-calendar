@@ -127,6 +127,9 @@ cut -f1 "$tmp/map" | grep -vx -- - | sort -u | while read -r pkg; do
         case $packager in
             *@archlinux.org*)
                 echo "  Packaging: https://gitlab.archlinux.org/archlinux/packaging/packages/$base/-/tree/${version//:/-}" ;;
+            *@archlinuxarm.org*)
+                echo "  Packaging: https://gitlab.archlinux.org/archlinux/packaging/packages/$base/-/tree/${version//:/-}"
+                echo "             or, if changed for ARM, https://github.com/archlinuxarm/PKGBUILDs" ;;
             *)
                 echo "  Packaging: rebuilt by $packager, recipe at"
                 echo "             https://github.com/pkgforge-dev/archlinux-pkgs-debloated" ;;
