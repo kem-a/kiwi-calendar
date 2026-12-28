@@ -397,13 +397,14 @@ monthpopover > box {
   background-color: var(--popover-bg-color);
 }
 
-.notes-section box > textview {
-  border-radius: 8px;
-  padding: 8px;
+.notes-section textview,
+.notes-section textview > text {
+  background: none;
 }
 
-.notes-section box > textview > text {
-  background: none;
+.notes-section scrolledwindow:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  outline-offset: -2px;
 }
 
 /* Agenda View CSS */
@@ -533,9 +534,4 @@ syncindicator {
    border-radius: 12px;
    background-color: color-mix(in srgb, currentColor 10%, transparent);
    padding: 6px 9px;
-}
-
-/* Notes row */
-row textview {
-  background: none;
 }

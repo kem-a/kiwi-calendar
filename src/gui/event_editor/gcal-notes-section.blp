@@ -1,12 +1,33 @@
 using Gtk 4.0;
 
 template $GcalNotesSection: $GcalEventEditorSection {
+  title: _("Notes");
+
   styles [
     "notes-section",
   ]
 
-  $GcalNotesRow notes_row {
-    title: _("Notes");
-    editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
+  ScrolledWindow {
+    hscrollbar-policy: never;
+    min-content-height: 150;
+    overflow: hidden;
+
+    styles [
+      "card",
+    ]
+
+    child: TextView notes_text {
+      accepts-tab: false;
+      wrap-mode: word_char;
+      top-margin: 12;
+      bottom-margin: 12;
+      left-margin: 12;
+      right-margin: 12;
+      editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
+
+      accessibility {
+        label: _("Notes");
+      }
+    };
   }
 }

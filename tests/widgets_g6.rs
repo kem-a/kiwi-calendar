@@ -691,6 +691,13 @@ fn event_editor_dialog() {
         assert_eq!(edited_event.uid(), event.uid());
         assert!(dialog.property::<bool>("writable"));
 
+        // The notes field follows "writable".
+        let notes = descendants::<gtk::TextView>(&dialog).into_iter().next().expect("the notes field");
+        assert!(notes.is_editable());
+        dialog.set_property("writable", false);
+        assert!(!notes.is_editable());
+        dialog.set_property("writable", true);
+
         let main_page = descendants::<adw::NavigationPage>(&dialog).into_iter().next().expect("the main page");
         assert_eq!(main_page.title(), "Edit Event");
 

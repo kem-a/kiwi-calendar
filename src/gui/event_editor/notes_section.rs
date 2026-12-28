@@ -27,7 +27,6 @@ use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_editor::event_editor_section::{
     GcalEventEditorSection, GcalEventEditorSectionExt, GcalEventEditorSectionImpl,
 };
-use crate::gui::event_editor::notes_row::GcalNotesRow;
 
 mod imp {
     use super::*;
@@ -36,7 +35,7 @@ mod imp {
     #[template(resource = "/io/github/kem_a/kiwicalendar/ui/event-editor/gcal-notes-section.ui")]
     pub struct GcalNotesSection {
         #[template_child]
-        pub(super) notes_row: TemplateChild<GcalNotesRow>,
+        pub(super) notes_text: TemplateChild<gtk::TextView>,
 
         // The template handler C blocks with g_signal_handlers_block_by_func()
         handlers: BlockableHandlers,
@@ -50,7 +49,6 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             // GtkBuilder cannot resolve Rust types by name; register what the template names.
-            GcalNotesRow::ensure_type();
             GcalEventEditorDialog::ensure_type();
 
             klass.bind_template();
@@ -68,13 +66,14 @@ mod imp {
          * Callbacks
          */
 
-        fn on_notes_row_text_changed_cb(&self) {
+        fn on_notes_text_changed_cb(&self) {
             let Some(event) = self.obj().event() else {
                 return;
             };
 
-            let text = self.notes_row.text();
-            event.set_description(Some(&text));
+            let buffer = self.notes_text.buffer();
+            let (start, end) = buffer.bounds();
+            event.set_description(Some(&buffer.text(&start, &end, false)));
         }
     }
 
@@ -82,12 +81,13 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            let handler = self.notes_row.connect_text_notify(glib::clone!(
+            let buffer = self.notes_text.buffer();
+            let handler = buffer.connect_changed(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                move |_| this.on_notes_row_text_changed_cb()
+                move |_| this.on_notes_text_changed_cb()
             ));
-            self.handlers.add(&*self.notes_row, handler);
+            self.handlers.add(&buffer, handler);
         }
     }
     impl WidgetImpl for GcalNotesSection {}
@@ -97,7 +97,7 @@ mod imp {
         fn event_set_cb(&self, event: Option<&GcalEvent>) {
             let text = event.map(|event| event.description()).unwrap_or_default();
 
-            self.handlers.while_blocked(|| self.notes_row.set_text(text.as_str()));
+            self.handlers.while_blocked(|| self.notes_text.buffer().set_text(text.as_str()));
         }
     }
 }

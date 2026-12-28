@@ -1,5 +1,5 @@
 // Widget tests for the fourth GUI batch (event editor part A): date-time chooser, time zone
-// dialog and row, notes row, and the notes, summary and schedule sections. The unit tests of
+// dialog and row, and the notes, summary and schedule sections. The unit tests of
 // gcal-event-schedule.c and gcal-schedule-section.c are `#[cfg(test)]` tests in their modules.
 //
 // Tests that reach a module that is still a stub are ignored with the module named. The
@@ -24,13 +24,11 @@ use kiwi_calendar::gui::application::GcalApplication;
 use kiwi_calendar::gui::event_editor::date_chooser_row::GcalDateChooserRow;
 use kiwi_calendar::gui::event_editor::date_time_chooser::GcalDateTimeChooser;
 use kiwi_calendar::gui::event_editor::event_editor_section::GcalEventEditorSectionExt;
-use kiwi_calendar::gui::event_editor::notes_row::GcalNotesRow;
 use kiwi_calendar::gui::event_editor::notes_section::GcalNotesSection;
 use kiwi_calendar::gui::event_editor::schedule_section::GcalScheduleSection;
 use kiwi_calendar::gui::event_editor::summary_section::GcalSummarySection;
 use kiwi_calendar::gui::event_editor::time_zone_dialog::GcalTimeZoneDialog;
 use kiwi_calendar::gui::event_editor::time_zone_dialog_row::GcalTimeZoneDialogRow;
-use kiwi_calendar::gui::gizmo::GcalGizmo;
 
 fn init() {
     kiwi_calendar::testing::init_gtk();
@@ -320,132 +318,6 @@ fn time_zone_dialog_stop_search_closes() {
 }
 
 /*
- * gcal-notes-row.c
- */
-
-#[gtk::test]
-fn notes_row_text_and_editable() {
-    init();
-
-    let row = GcalNotesRow::new();
-    let text_view = find::<gtk::TextView>(&row);
-    let text_notify = count_notify(&row, "text");
-    let editable_notify = count_notify(&row, "editable");
-
-    assert_eq!(row.text(), "");
-    assert!(!row.editable());
-    assert!(!text_view.is_editable());
-    // GTK's default until the first update, as in C
-    assert!(text_view.is_cursor_visible());
-
-    // The buffer's "notify::text" and set_text() itself both notify; GObject merges them.
-    row.set_text("First line\nSecond line");
-    assert_eq!(row.text(), "First line\nSecond line");
-    assert_eq!(row.property::<String>("text"), "First line\nSecond line");
-    assert_eq!(text_notify.get(), 1);
-    assert!(text_view.is_cursor_visible());
-
-    // Same text: nothing happens
-    row.set_text("First line\nSecond line");
-    assert_eq!(text_notify.get(), 1);
-
-    // Typing notifies once, through the buffer
-    text_view.buffer().insert_at_cursor("!");
-    assert_eq!(text_notify.get(), 2);
-    assert_eq!(row.text(), "First line\nSecond line!");
-
-    // Editable is bound to the text view
-    row.set_editable(true);
-    row.set_editable(true);
-    assert!(row.editable());
-    assert!(text_view.is_editable());
-    assert_eq!(editable_notify.get(), 1);
-
-    row.set_property("editable", false);
-    assert!(!text_view.is_editable());
-    assert_eq!(editable_notify.get(), 2);
-
-    // No text and not editable: no cursor
-    row.set_property("text", "");
-    assert_eq!(row.text(), "");
-    assert!(!text_view.is_cursor_visible());
-    row.set_editable(true);
-    assert!(text_view.is_cursor_visible());
-
-    // The titles follow the row title
-    row.set_title("Notes");
-    let labels = find_all::<gtk::Label>(&row);
-    assert_eq!(labels.len(), 2);
-    assert!(labels.iter().all(|label| label.label() == "Notes"));
-}
-
-#[gtk::test]
-fn notes_row_layout_focus_and_press() {
-    init();
-
-    let row = GcalNotesRow::new();
-    row.set_title("Notes");
-    row.set_editable(true);
-    row.set_text("Some notes");
-
-    let list = gtk::ListBox::new();
-    list.append(&row);
-    let window = gtk::Window::new();
-    window.set_default_size(400, 200);
-    window.set_child(Some(&list));
-    window.present();
-
-    assert!(iterate_until(|| row.is_mapped() && row.width() > 0));
-
-    let text_view = find::<gtk::TextView>(&row);
-    let edit_icon = find::<gtk::Image>(&row);
-    let gizmo = find::<GcalGizmo>(&row);
-
-    // The gizmo's measure, allocate and snapshot functions ran
-    assert!(gizmo.width() > 0);
-    assert!(text_view.width() > 0);
-    let snapshot = gtk::Snapshot::new();
-    WidgetImpl::snapshot(gizmo.imp(), &snapshot);
-    assert!(snapshot.to_node().is_some());
-
-    // Focus goes to the text view
-    assert!(row.grab_focus());
-    assert_eq!(gtk::prelude::RootExt::focus(&window).as_ref(), Some(text_view.upcast_ref::<gtk::Widget>()));
-    gtk::prelude::RootExt::set_focus(&window, None::<&gtk::Widget>);
-
-    // Pressing the row focuses the text view
-    let gesture = row
-        .observe_controllers()
-        .iter::<glib::Object>()
-        .filter_map(Result::ok)
-        .find_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
-        .expect("the row's click gesture");
-    gesture.emit_by_name::<()>("pressed", &[&1i32, &0.0f64, &0.0f64]);
-    assert_eq!(gtk::prelude::RootExt::focus(&window).as_ref(), Some(text_view.upcast_ref::<gtk::Widget>()));
-
-    // Focus state: the "focused" style and the hidden edit icon while editable
-    row.set_state_flags(gtk::StateFlags::FOCUS_WITHIN, false);
-    assert!(row.has_css_class("focused"));
-    assert!(!edit_icon.is_child_visible());
-
-    row.unset_state_flags(gtk::StateFlags::FOCUS_WITHIN | gtk::StateFlags::FOCUSED | gtk::StateFlags::FOCUS_VISIBLE);
-    assert!(!row.has_css_class("focused"));
-    assert!(edit_icon.is_child_visible());
-
-    // Not editable: the icon stays visible even when focused
-    row.set_editable(false);
-    row.set_state_flags(gtk::StateFlags::FOCUS_WITHIN, false);
-    assert!(edit_icon.is_child_visible());
-
-    // Snapshot with the edit icon visible pushes the radial mask
-    let snapshot = gtk::Snapshot::new();
-    WidgetImpl::snapshot(gizmo.imp(), &snapshot);
-    assert!(snapshot.to_node().is_some());
-
-    window.destroy();
-}
-
-/*
  * gcal-date-time-chooser.c
  */
 
@@ -729,8 +601,12 @@ fn notes_section_round_trip() {
 
     let section = glib::Object::new::<GcalNotesSection>();
     assert!(section.has_css_class("notes-section"));
-    let notes_row = find::<GcalNotesRow>(&section);
-    assert_eq!(notes_row.title(), "Notes");
+    assert_eq!(section.title(), "Notes");
+    let buffer = find::<gtk::TextView>(&section).buffer();
+    let text = || {
+        let (start, end) = buffer.bounds();
+        buffer.text(&start, &end, false)
+    };
 
     let dialog = TestDialog::new();
     section.set_dialog(Some(&dialog));
@@ -741,16 +617,16 @@ fn notes_section_round_trip() {
     assert_eq!(section.event().as_ref(), Some(&event));
 
     // Loading the event does not write back
-    assert_eq!(notes_row.text(), "First line\nSecond line");
+    assert_eq!(text(), "First line\nSecond line");
     assert_eq!(event.description(), "First line\nSecond line");
 
     // Editing writes the description
-    notes_row.set_text("New notes");
+    buffer.set_text("New notes");
     assert_eq!(event.description(), "New notes");
 
     // No event: empty notes
     dialog.set_event(None::<&GcalEvent>);
-    assert_eq!(notes_row.text(), "");
+    assert_eq!(text(), "");
     assert_eq!(event.description(), "New notes");
 }
 

@@ -9,7 +9,6 @@ pub mod event_editor_dialog;
 pub mod event_editor_section;
 pub mod event_schedule;
 pub mod multi_choice;
-pub mod notes_row;
 pub mod notes_section;
 pub mod organizer_row;
 pub mod reminders_section;
