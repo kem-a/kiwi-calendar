@@ -91,7 +91,20 @@
   <content_rating type="oars-1.1" />
 
   <releases>
-    <release date="2026-12-28" version="52.0.1" type="stable" />
+    <release date="2026-12-28" version="52.0.1" type="stable">
+      <description translate="no">
+        <ul>
+          <li>Invitations are now on an Inbox page in the sidebar, with their number on the switcher</li>
+          <li>Cancelled invitations appear in the Inbox and can be deleted from there</li>
+          <li>The month and year above the calendar are larger, with the month in bold</li>
+          <li>Notes in the event editor are a multiline text field</li>
+          <li>Notes written in Markdown are shown formatted in the event details</li>
+          <li>The map button opens an OpenStreetMap search in the web browser when no maps application can be opened</li>
+          <li>Fixed "No event notes" being shown above existing notes</li>
+          <li>More icons come from the system icon theme</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-27" version="52.0.0" type="stable" />
   </releases>
 </component>
