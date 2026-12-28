@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The invitations the user has not answered yet.
+//! The invitations the user has not answered yet, and the ones the organizer cancelled.
 //!
 //! CalDAV servers with scheduling put an invitation in the calendar as an event whose ATTENDEE
 //! for the user has PARTSTAT=NEEDS-ACTION. Answering is changing that parameter: the server sees
-//! it and tells the organizer.
+//! it and tells the organizer. When the organizer cancels, the event stays with STATUS:CANCELLED.
 //!
 //! Every calendar gets a live view of its own instead of a `GcalTimeline`, which either leaves out
 //! invitations to a single occurrence or repeats a series for each of its occurrences.
@@ -27,15 +27,18 @@ const G_LOG_DOMAIN: &str = "GcalInvitations";
 /// How far ahead invitations are listed; the query needs an end.
 const RANGE_YEARS: i32 = 5;
 
-/// The ATTENDEE of `address`. `None` when `component` is not an invitation to answer: the address
-/// is not invited or organizes the event itself, or the event is cancelled.
+fn is_cancelled(component: &eds::ICalComponent) -> bool {
+    component.get_status() == eds::ffi::I_CAL_STATUS_CANCELLED
+}
+
+/// The ATTENDEE of `address`. `None` when the address is not invited or organizes the event itself.
 fn own_attendee(component: &eds::ICalComponent, address: &str) -> Option<eds::ICalProperty> {
     let is_own = |property: &eds::ICalProperty| {
         eds::e_cal_util_get_property_email(property).is_some_and(|email| email.eq_ignore_ascii_case(address))
     };
 
     let organizer = component.get_first_property(eds::ffi::I_CAL_ORGANIZER_PROPERTY)?;
-    if is_own(&organizer) || component.get_status() == eds::ffi::I_CAL_STATUS_CANCELLED {
+    if is_own(&organizer) {
         return None;
     }
 
@@ -45,8 +48,17 @@ fn own_attendee(component: &eds::ICalComponent, address: &str) -> Option<eds::IC
     .find(is_own)
 }
 
-/// The answer of `address` to the invitation `component`; `None` when it is not one.
+/// Whether the organizer cancelled `component`, an event `address` is invited to.
+pub fn is_cancellation(component: &eds::ICalComponent, address: &str) -> bool {
+    is_cancelled(component) && own_attendee(component, address).is_some()
+}
+
+/// The answer of `address` to the invitation `component`; `None` when it is not one to answer:
+/// the address is not invited, or the event is cancelled.
 pub fn response(component: &eds::ICalComponent, address: &str) -> Option<GcalEventAttendeePartStat> {
+    if is_cancelled(component) {
+        return None;
+    }
     let status = own_attendee(component, address)?.get_parameter_as_string("PARTSTAT");
 
     Some(match status.as_deref() {
@@ -68,7 +80,7 @@ pub fn set_response(component: &eds::ICalComponent, address: &str, response: Gca
         _ => return false,
     };
 
-    let attendee = own_attendee(component, address);
+    let attendee = own_attendee(component, address).filter(|_| !is_cancelled(component));
     if let Some(attendee) = &attendee {
         attendee.set_parameter_from_string("PARTSTAT", status);
     }
@@ -114,7 +126,7 @@ mod imp {
     impl ObjectImpl for GcalInvitations {}
 
     impl GcalInvitations {
-        /// Lists the invitations of `calendar` from now on, replacing those listed before.
+        /// Lists the invitations of `calendar` from today on, replacing those listed before.
         pub(super) fn watch(&self, calendar: &GcalCalendar) {
             self.unwatch(calendar);
 
@@ -123,12 +135,16 @@ mod imp {
                 return;
             };
 
-            let now = glib::DateTime::now_utc().expect("the current time");
-            let end = now.add_years(RANGE_YEARS).expect("a valid date");
-            let format = |date: &glib::DateTime| date.format("%Y%m%dT%H%M%SZ").expect("a valid format");
+            // From midnight: an event cancelled earlier today is still news
+            let now = glib::DateTime::now_local().expect("the current time");
+            let start = glib::DateTime::from_local(now.year(), now.month(), now.day_of_month(), 0, 0, 0.0).unwrap_or(now);
+            let end = start.add_years(RANGE_YEARS).expect("a valid date");
+            let format = |date: &glib::DateTime| {
+                date.to_utc().and_then(|date| date.format("%Y%m%dT%H%M%SZ")).expect("a valid format")
+            };
             let query = format!(
                 "(and (contains? \"attendee\" \"\") (occur-in-time-range? (make-time \"{}\") (make-time \"{}\")))",
-                format(&now),
+                format(&start),
                 format(&end)
             );
 
@@ -202,7 +218,7 @@ mod imp {
             }
         }
 
-        /// Lists `object` if it is an unanswered invitation, replacing its older version.
+        /// Lists `object` if it is an unanswered or a cancelled invitation, replacing its older version.
         fn update(&self, calendar: &GcalCalendar, object: &eds::ICalComponent) {
             let Some(component) = object.clone_().and_then(eds::ECalComponent::new_from_icalcomponent) else {
                 return;
@@ -212,8 +228,10 @@ mod imp {
                 self.remove(calendar, &id);
             }
 
-            let response = calendar.user_address().and_then(|address| response(object, &address));
-            if response != Some(GcalEventAttendeePartStat::NeedsAction) {
+            let listed = calendar.user_address().is_some_and(|address| {
+                response(object, &address) == Some(GcalEventAttendeePartStat::NeedsAction) || is_cancellation(object, &address)
+            });
+            if !listed {
                 return;
             }
 
@@ -287,7 +305,7 @@ impl GcalInvitations {
         invitations
     }
 
-    /// `GListModel` of the unanswered invitations, as `GcalEvent`s sorted by date.
+    /// `GListModel` of the unanswered and the cancelled invitations, as `GcalEvent`s sorted by date.
     pub fn model(&self) -> gio::ListModel {
         self.imp().model.clone().upcast()
     }

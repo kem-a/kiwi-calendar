@@ -36,5 +36,13 @@ template $GcalInvitationRow: ListBoxRow {
     $GcalResponseButtons response_buttons {
       margin-top: 12;
     }
+
+    Button delete_button {
+      label: _("_Delete Event");
+      use-underline: true;
+      margin-top: 12;
+      visible: false;
+      clicked => $on_delete_clicked_cb() swapped;
+    }
   };
 }

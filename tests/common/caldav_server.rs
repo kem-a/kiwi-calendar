@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A CalDAV server on localhost with one calendar, running in its own thread. It keeps the saved
-//! events and records every PUT.
+//! events and records every PUT and DELETE.
 
 #![allow(dead_code)]
 
@@ -26,6 +26,7 @@ struct State {
     /// Counts the changes, as the calendar's ctag and the events' versions.
     changes: u32,
     puts: Vec<Put>,
+    deletes: Vec<String>,
     log: Vec<String>,
 }
 
@@ -118,6 +119,14 @@ fn handle(state: &mut State, message: &soup::ServerMessage, path: &str) {
             message.set_status(status, None);
             state.puts.push(Put { name, if_match, body, status });
         }
+        "DELETE" => {
+            let found = state.events.remove(&name).is_some();
+            if found {
+                state.changes += 1;
+                state.deletes.push(name);
+            }
+            message.set_status(if found { 204 } else { 404 }, None);
+        }
         _ => message.set_status(501, None),
     }
 }
@@ -173,6 +182,11 @@ impl CaldavServer {
 
     pub fn puts(&self) -> Vec<Put> {
         self.state.lock().unwrap().puts.clone()
+    }
+
+    /// The names of the deleted events.
+    pub fn deletes(&self) -> Vec<String> {
+        self.state.lock().unwrap().deletes.clone()
     }
 
     /// The requests so far, for messages.

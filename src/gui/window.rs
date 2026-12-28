@@ -369,7 +369,11 @@ mod imp {
             modifier: GcalRecurrenceModType,
             window: &super::GcalWindow,
         ) {
-            let imp = window.imp();
+            window.remove_event(event, modifier);
+        }
+
+        pub(super) fn remove_event(&self, event: &GcalEvent, modifier: GcalRecurrenceModType) {
+            let imp = self;
 
             // Dismissing runs on_toast_dismissed_cb(), which removes the previous event
             let previous_toast = imp.delete_event_toast.borrow().as_ref().map(|pending| pending.toast.clone());
@@ -1127,6 +1131,11 @@ impl GcalWindow {
                 old_timeout_id.remove();
             }
         }
+    }
+
+    /// Hides `event` and deletes it when its undo toast goes away.
+    pub fn remove_event(&self, event: &GcalEvent, modifier: GcalRecurrenceModType) {
+        self.imp().remove_event(event, modifier);
     }
 
     /// Shows `title` in a toast.

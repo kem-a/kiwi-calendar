@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! An unanswered invitation in the inbox.
+//! An unanswered or a cancelled invitation in the inbox.
 
 use std::cell::OnceCell;
 
+use eds::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::core::event::GcalEvent;
+use crate::core::recurrence::GcalRecurrenceModType;
 use crate::gui::event_popover::format_event_date_time;
 use crate::gui::response_buttons::GcalResponseButtons;
+use crate::gui::window::GcalWindow;
 use crate::i18n::{c_format, gettext};
 use crate::utils::utils::gcal_util_get_email_from_mailto_uri;
 
@@ -27,6 +30,8 @@ mod imp {
         pub(super) organizer_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) response_buttons: TemplateChild<GcalResponseButtons>,
+        #[template_child]
+        pub(super) delete_button: TemplateChild<gtk::Button>,
 
         pub(super) event: OnceCell<GcalEvent>,
     }
@@ -41,10 +46,27 @@ mod imp {
             GcalResponseButtons::ensure_type();
 
             klass.bind_template();
+            klass.bind_template_callbacks();
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
             obj.init_template();
+        }
+    }
+
+    #[gtk::template_callbacks]
+    impl GcalInvitationRow {
+        #[template_callback]
+        fn on_delete_clicked_cb(&self) {
+            let obj = self.obj();
+
+            if let Some(window) = obj.root().and_downcast::<GcalWindow>() {
+                window.remove_event(&obj.event(), GcalRecurrenceModType::All);
+            }
+            // The event is listed until the undo toast goes away
+            if let Some(popover) = obj.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                popover.popdown();
+            }
         }
     }
 
@@ -77,10 +99,21 @@ impl GcalInvitationRow {
             .organizer()
             .and_then(|organizer| organizer.name().or_else(|| gcal_util_get_email_from_mailto_uri(organizer.uri().as_deref())));
         imp.organizer_label.set_visible(organizer.is_some());
-        // Translators: %s is the name or email address of the person who sent an invitation
-        imp.organizer_label.set_label(&c_format(&gettext("From %s"), &[&organizer.unwrap_or_default()]));
+        let cancelled = event.is_cancellation();
+        let from = if cancelled {
+            // Translators: %s is the name or email address of the person who cancelled an event
+            gettext("Cancelled by %s")
+        } else {
+            // Translators: %s is the name or email address of the person who sent an invitation
+            gettext("From %s")
+        };
+        imp.organizer_label.set_label(&c_format(&from, &[&organizer.unwrap_or_default()]));
 
         imp.response_buttons.set_event(event);
+        imp.response_buttons.set_visible(!cancelled);
+        // Deleting one cancelled occurrence of a series would change the series
+        let is_occurrence = event.component().get_id().is_some_and(|id| id.get_rid().is_some());
+        imp.delete_button.set_visible(cancelled && !is_occurrence);
         let _ = imp.event.set(event.clone());
 
         row

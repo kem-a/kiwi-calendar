@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use eds::prelude::*;
-use kiwi_calendar::core::invitations::{response, set_response};
+use kiwi_calendar::core::invitations::{is_cancellation, response, set_response};
 use kiwi_calendar::enums::GcalEventAttendeePartStat as PartStat;
 
 const ME: &str = "me@example.org";
@@ -62,6 +62,26 @@ fn response_is_none_without_an_invitation() {
         assert_eq!(response(&component, ME), None, "{lines}");
         assert!(!set_response(&component, ME, PartStat::Accepted), "{lines}");
         assert_eq!(component.as_ical_string(), before);
+    }
+}
+
+#[test]
+fn is_cancellation_ignores_the_own_status() {
+    for (lines, expected) in [
+        ("ORGANIZER:mailto:ana@example.org\nSTATUS:CANCELLED\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@example.org\n", true),
+        ("ORGANIZER:mailto:ana@example.org\nSTATUS:CANCELLED\nATTENDEE;PARTSTAT=TENTATIVE:mailto:me@example.org\n", true),
+        ("ORGANIZER:mailto:ana@example.org\nSTATUS:CANCELLED\nATTENDEE;PARTSTAT=DECLINED:mailto:me@example.org\n", true),
+        // Not cancelled
+        ("ORGANIZER:mailto:ana@example.org\nATTENDEE;PARTSTAT=TENTATIVE:mailto:me@example.org\n", false),
+        ("ORGANIZER:mailto:ana@example.org\nSTATUS:CONFIRMED\nATTENDEE;PARTSTAT=TENTATIVE:mailto:me@example.org\n", false),
+        // Cancelled by the user
+        ("ORGANIZER:mailto:me@example.org\nSTATUS:CANCELLED\nATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.org\n", false),
+        // Someone else is invited
+        ("ORGANIZER:mailto:ana@example.org\nSTATUS:CANCELLED\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bo@example.org\n", false),
+        // No organizer
+        ("STATUS:CANCELLED\nATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.org\n", false),
+    ] {
+        assert_eq!(is_cancellation(&component(lines), ME), expected, "{lines}");
     }
 }
 

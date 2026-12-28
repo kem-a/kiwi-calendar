@@ -53,6 +53,7 @@ src/gui/gcal-calendar-navigation-button.blp
 src/gui/gcal-event-popover.blp
 src/gui/gcal-event-widget.blp
 src/gui/gcal-inbox-button.blp
+src/gui/gcal-invitation-row.blp
 src/gui/gcal-meeting-row.blp
 src/gui/gcal-quick-add-popover.blp
 src/gui/gcal-response-buttons.blp

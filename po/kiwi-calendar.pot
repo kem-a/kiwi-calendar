@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kiwi-calendar 52.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
-"POT-Creation-Date: 2026-12-27 19:23+0200\n"
+"POT-Creation-Date: 2026-12-28 14:15+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -230,7 +230,7 @@ msgstr ""
 msgid "Calendar “%s” removed"
 msgstr ""
 
-#: src/gui/calendar_management/calendars_page.rs:262 src/gui/window.rs:388
+#: src/gui/calendar_management/calendars_page.rs:262 src/gui/window.rs:392
 msgid "_Undo"
 msgstr ""
 
@@ -713,6 +713,7 @@ msgid "Reminders"
 msgstr ""
 
 #: src/gui/event_editor/gcal-event-editor-dialog.blp:72
+#: src/gui/gcal-invitation-row.blp:41
 msgid "_Delete Event"
 msgstr ""
 
@@ -1218,11 +1219,15 @@ msgstr ""
 msgid "File is not an iCalendar (.ics) file"
 msgstr ""
 
-#: src/gui/invitation_row.rs:72 src/search/search_hit_event.rs:96
+#: src/gui/invitation_row.rs:94 src/search/search_hit_event.rs:96
 msgid "%s • Recurring"
 msgstr ""
 
-#: src/gui/invitation_row.rs:81
+#: src/gui/invitation_row.rs:105
+msgid "Cancelled by %s"
+msgstr ""
+
+#: src/gui/invitation_row.rs:108
 msgid "From %s"
 msgstr ""
 
@@ -1572,19 +1577,19 @@ msgstr ""
 msgid "Next Week"
 msgstr ""
 
-#: src/gui/window.rs:383
+#: src/gui/window.rs:387
 msgid "Another event deleted"
 msgstr ""
 
-#: src/gui/window.rs:385
+#: src/gui/window.rs:389
 msgid "Event deleted"
 msgstr ""
 
-#: src/gui/window.rs:732
+#: src/gui/window.rs:736
 msgid "Could not import “%s”: Not an ICS file"
 msgstr ""
 
-#: src/gui/window.rs:734
+#: src/gui/window.rs:738
 msgid "Could not import some files: Not ICS files"
 msgstr ""
 

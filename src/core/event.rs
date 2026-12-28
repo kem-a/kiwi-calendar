@@ -866,6 +866,15 @@ impl GcalEvent {
         invitations::response(&self.component().get_icalcomponent()?, &address)
     }
 
+    /// Whether the organizer cancelled this event, which the user is invited to.
+    pub fn is_cancellation(&self) -> bool {
+        let address = self.calendar().and_then(|calendar| calendar.user_address());
+        match (address, self.component().get_icalcomponent()) {
+            (Some(address), Some(component)) => invitations::is_cancellation(&component, &address),
+            _ => false,
+        }
+    }
+
     /// Checks if the alarms set by `self` and `event2` are identical.
     pub fn alarms_equal(&self, event2: &GcalEvent) -> bool {
         let alarms1 = self.alarms();

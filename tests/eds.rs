@@ -1424,6 +1424,74 @@ mod eds {
         manager.refresh();
         wait_for("the new invitation", 30, || listed() == ["New"]);
 
+        // The organizer cancels: the server keeps the event, as cancelled. It is listed whatever the
+        // answer was, also when it started earlier today
+        let midnight = glib::DateTime::from_local(now.year(), now.month(), now.day_of_month(), 0, 0, 0.0).unwrap();
+        let early = |minutes: i32| {
+            let time = midnight.add_minutes(minutes).unwrap().to_utc().unwrap();
+            time.format("%Y%m%dT%H%M%SZ").unwrap().to_string()
+        };
+        let day = glib::DateTime::now_utc().unwrap().format("%Y%m%d").unwrap();
+        let called_off = invitation("called-off", "Called off", 0, "STATUS:CANCELLED\r\n")
+            .replace("NEEDS-ACTION;RSVP", "TENTATIVE;RSVP")
+            .replace(&format!("DTSTART:{day}T100000Z"), &format!("DTSTART:{}", early(1)))
+            .replace(&format!("DTEND:{day}T110000Z"), &format!("DTEND:{}", early(2)));
+        assert!(called_off.contains(&early(1)) && called_off.contains(&early(2)), "{called_off}");
+        let answered = |text: String| text.replace("NEEDS-ACTION;RSVP", "ACCEPTED;RSVP");
+        let guest_evening = |lines: &str| {
+            answered(invitation("once", "Guest evening", 12, &format!("RECURRENCE-ID:20300101T100000Z\r\n{lines}")))
+        };
+        server.set("called-off", &called_off);
+        server.set("dinner", &answered(invitation("dinner", "Dinner", 2, "STATUS:CANCELLED\r\n")));
+        server.set("once", &guest_evening("STATUS:CANCELLED\r\n"));
+        manager.refresh();
+        wait_or(
+            "the cancelled events",
+            30,
+            || listed() == ["Called off", "Dinner", "New", "Guest evening"],
+            || format!("{:?} {}", listed(), server.log()),
+        );
+        assert_eq!(count().as_deref(), Some("4"));
+        let row = |summary: &str| {
+            find_all::<GcalInvitationRow>(&inbox).into_iter().find(|row| row.event().summary() == summary).unwrap()
+        };
+        // What a row offers: to answer, to delete
+        let offers = |summary: &str| {
+            let row = row(summary);
+            (find::<GcalResponseButtons>(&row).get_visible(), button_labelled(&row, "_Delete Event").unwrap().get_visible())
+        };
+        assert_eq!(offers("New"), (true, false));
+        assert!(has_label(&row("New"), "From Ana"));
+        for summary in ["Called off", "Dinner"] {
+            assert_eq!(offers(summary), (false, true), "{summary}");
+            assert!(has_label(&row(summary), "Cancelled by Ana"), "{summary}");
+        }
+        // A cancelled occurrence is only shown
+        assert_eq!(offers("Guest evening"), (false, false));
+        menu_button.popup();
+        save_png(&popover, "invitations-cancelled.png");
+
+        // Deleting goes through the undo toast and closes the inbox. Nothing is saved before
+        let n_puts = server.puts().len();
+        button_labelled(&row("Dinner"), "_Delete Event").unwrap().emit_clicked();
+        wait_for("the undo toast", 10, || has_label(&window, "Event deleted"));
+        wait_for("the closed inbox", 10, || !popover.is_visible());
+        assert!(server.deletes().is_empty());
+        button_labelled(&row("Called off"), "_Delete Event").unwrap().emit_clicked();
+        wait_or(
+            "the deleted events",
+            30,
+            || server.deletes() == ["dinner", "called-off"] && listed() == ["New", "Guest evening"],
+            || format!("{:?} {:?} {}", server.deletes(), listed(), server.log()),
+        );
+        assert_eq!(server.puts().len(), n_puts);
+
+        // The organizer takes the cancellation back
+        server.set("once", &guest_evening(""));
+        manager.refresh();
+        wait_for("the event that takes place", 30, || listed() == ["New"]);
+        assert_eq!(count().as_deref(), Some("1"));
+
         // On a new day the calendars are looked through again
         let (added, removed) = count_changes(&app.context().invitations().model());
         app.context().clock().emit_by_name::<()>("day-changed", &[]);
