@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kiwi-calendar 52.0.1\n"
 "Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
-"POT-Creation-Date: 2026-12-28 22:13+0200\n"
+"POT-Creation-Date: 2026-12-28 22:45+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -170,7 +170,7 @@ msgstr ""
 msgid "Google Calendar"
 msgstr ""
 
-#: src/core/event.rs:827 src/gui/event_popover.rs:290
+#: src/core/event.rs:827 src/gui/event_popover.rs:299
 msgid "%1$s – %2$s"
 msgstr ""
 
@@ -210,7 +210,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/gui/application.rs:391 src/gui/gcal-window.blp:464
+#: src/gui/application.rs:391 src/gui/gcal-window.blp:468
 msgid "Weather"
 msgstr ""
 
@@ -259,7 +259,7 @@ msgid "Calendar Settings"
 msgstr ""
 
 #: src/gui/calendar_management/gcal-calendars-page.blp:5
-#: src/gui/gcal-window.blp:193 src/gui/gcal-window.blp:416
+#: src/gui/gcal-window.blp:193 src/gui/gcal-window.blp:420
 msgid "Calendars"
 msgstr ""
 
@@ -397,7 +397,7 @@ msgstr ""
 msgid "A valid user and password are required to connect to this calendar."
 msgstr ""
 
-#: src/gui/calendar_navigation_button.rs:75
+#: src/gui/calendar_navigation_button.rs:84
 msgid "%OB %Y"
 msgstr ""
 
@@ -867,126 +867,130 @@ msgstr ""
 msgid "%1$s, %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:40 src/gui/quick_add_popover.rs:60
+#: src/gui/event_popover.rs:41 src/gui/quick_add_popover.rs:60
 msgid "January"
 msgstr ""
 
-#: src/gui/event_popover.rs:41 src/gui/quick_add_popover.rs:61
+#: src/gui/event_popover.rs:42 src/gui/quick_add_popover.rs:61
 msgid "February"
 msgstr ""
 
-#: src/gui/event_popover.rs:42 src/gui/quick_add_popover.rs:62
+#: src/gui/event_popover.rs:43 src/gui/quick_add_popover.rs:62
 msgid "March"
 msgstr ""
 
-#: src/gui/event_popover.rs:43 src/gui/quick_add_popover.rs:63
+#: src/gui/event_popover.rs:44 src/gui/quick_add_popover.rs:63
 msgid "April"
 msgstr ""
 
-#: src/gui/event_popover.rs:44 src/gui/quick_add_popover.rs:64
+#: src/gui/event_popover.rs:45 src/gui/quick_add_popover.rs:64
 msgid "May"
 msgstr ""
 
-#: src/gui/event_popover.rs:45 src/gui/quick_add_popover.rs:65
+#: src/gui/event_popover.rs:46 src/gui/quick_add_popover.rs:65
 msgid "June"
 msgstr ""
 
-#: src/gui/event_popover.rs:46 src/gui/quick_add_popover.rs:66
+#: src/gui/event_popover.rs:47 src/gui/quick_add_popover.rs:66
 msgid "July"
 msgstr ""
 
-#: src/gui/event_popover.rs:47 src/gui/quick_add_popover.rs:67
+#: src/gui/event_popover.rs:48 src/gui/quick_add_popover.rs:67
 msgid "August"
 msgstr ""
 
-#: src/gui/event_popover.rs:48 src/gui/quick_add_popover.rs:68
+#: src/gui/event_popover.rs:49 src/gui/quick_add_popover.rs:68
 msgid "September"
 msgstr ""
 
-#: src/gui/event_popover.rs:49 src/gui/quick_add_popover.rs:69
+#: src/gui/event_popover.rs:50 src/gui/quick_add_popover.rs:69
 msgid "October"
 msgstr ""
 
-#: src/gui/event_popover.rs:50 src/gui/quick_add_popover.rs:70
+#: src/gui/event_popover.rs:51 src/gui/quick_add_popover.rs:70
 msgid "November"
 msgstr ""
 
-#: src/gui/event_popover.rs:51 src/gui/quick_add_popover.rs:71
+#: src/gui/event_popover.rs:52 src/gui/quick_add_popover.rs:71
 msgid "December"
 msgstr ""
 
-#: src/gui/event_popover.rs:157
+#: src/gui/event_popover.rs:166
 msgid "Today %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:159
+#: src/gui/event_popover.rs:168
 msgid "Tomorrow %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:161
+#: src/gui/event_popover.rs:170
 msgid "Yesterday %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:166
+#: src/gui/event_popover.rs:175
 msgid "%1$s %2$d, %3$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:172
+#: src/gui/event_popover.rs:181
 msgid "%1$s %2$d, %3$d, %4$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:177 src/gui/event_popover.rs:241
+#: src/gui/event_popover.rs:186 src/gui/event_popover.rs:250
 #: src/gui/views/agenda_view.rs:52
 msgid "Today"
 msgstr ""
 
-#: src/gui/event_popover.rs:179 src/gui/event_popover.rs:243
+#: src/gui/event_popover.rs:188 src/gui/event_popover.rs:252
 #: src/gui/views/agenda_view.rs:54 src/gui/window.rs:250
 msgid "Tomorrow"
 msgstr ""
 
-#: src/gui/event_popover.rs:181 src/gui/event_popover.rs:245
+#: src/gui/event_popover.rs:190 src/gui/event_popover.rs:254
 #: src/gui/views/agenda_view.rs:56 src/gui/window.rs:231
 msgid "Yesterday"
 msgstr ""
 
-#: src/gui/event_popover.rs:186 src/gui/event_popover.rs:250
+#: src/gui/event_popover.rs:195 src/gui/event_popover.rs:259
 msgid "%1$s %2$d"
 msgstr ""
 
-#: src/gui/event_popover.rs:191 src/gui/event_popover.rs:256
+#: src/gui/event_popover.rs:200 src/gui/event_popover.rs:265
 msgid "%1$s %2$d, %3$d"
 msgstr ""
 
-#: src/gui/event_popover.rs:206
+#: src/gui/event_popover.rs:215
 msgid "Today, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:210
+#: src/gui/event_popover.rs:219
 msgid "Tomorrow, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:214
+#: src/gui/event_popover.rs:223
 msgid "Yesterday, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:220
+#: src/gui/event_popover.rs:229
 msgid "%1$s %2$d, %3$s – %4$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:230
+#: src/gui/event_popover.rs:239
 msgid "%1$s %2$d, %3$d, %4$s – %5$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:369 src/gui/gcal-event-popover.blp:77
+#: src/gui/event_popover.rs:378 src/gui/gcal-event-popover.blp:77
 msgid "Export Event"
 msgstr ""
 
-#: src/gui/event_popover.rs:416
+#: src/gui/event_popover.rs:414
+msgid "Could not open the location"
+msgstr ""
+
+#: src/gui/event_popover.rs:435
 msgid "View Additional Details"
 msgstr ""
 
-#: src/gui/event_popover.rs:419
+#: src/gui/event_popover.rs:438
 msgid "Edit Additional Details"
 msgstr ""
 
@@ -1009,11 +1013,11 @@ msgid "%a %B %d"
 msgstr ""
 
 #: src/gui/gcal-calendar-navigation-button.blp:13
-msgid "_Choose Date"
+msgid "Choose a Date"
 msgstr ""
 
-#: src/gui/gcal-calendar-navigation-button.blp:16
-msgid "Choose a Date"
+#: src/gui/gcal-calendar-navigation-button.blp:21
+msgid "_Choose Date"
 msgstr ""
 
 #: src/gui/gcal-event-popover.blp:59
@@ -1090,7 +1094,7 @@ msgstr ""
 msgid "Drop Event Files to Import"
 msgstr ""
 
-#: src/gui/gcal-window.blp:211 src/gui/gcal-window.blp:423
+#: src/gui/gcal-window.blp:211 src/gui/gcal-window.blp:427
 msgid "Inbox"
 msgstr ""
 
@@ -1134,27 +1138,27 @@ msgstr ""
 msgid "Manage Calendars"
 msgstr ""
 
-#: src/gui/gcal-window.blp:361
+#: src/gui/gcal-window.blp:365
 msgid "_Today"
 msgstr ""
 
-#: src/gui/gcal-window.blp:365
+#: src/gui/gcal-window.blp:369
 msgid "Go to Today"
 msgstr ""
 
-#: src/gui/gcal-window.blp:452
+#: src/gui/gcal-window.blp:456
 msgid "_Synchronize Calendars"
 msgstr ""
 
-#: src/gui/gcal-window.blp:459
+#: src/gui/gcal-window.blp:463
 msgid "_Date & Time Settings…"
 msgstr ""
 
-#: src/gui/gcal-window.blp:474
+#: src/gui/gcal-window.blp:478
 msgid "_Keyboard Shortcuts"
 msgstr ""
 
-#: src/gui/gcal-window.blp:479
+#: src/gui/gcal-window.blp:483
 msgid "_About Calendar"
 msgstr ""
 

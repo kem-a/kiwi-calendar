@@ -24,7 +24,6 @@ use eds::prelude::*;
 use glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::core::calendar::GcalCalendarExt;
 use crate::core::context::GcalContext;
@@ -32,6 +31,7 @@ use crate::core::event::GcalEvent;
 use crate::enums::GcalTimeFormat;
 use crate::gui::meeting_row::GcalMeetingRow;
 use crate::gui::response_buttons::GcalResponseButtons;
+use crate::gui::window::GcalWindow;
 use crate::i18n::{c_format, gettext, gettext_noop};
 use crate::utils::utils::{gcal_default_application, gcal_util_extract_meeting_url};
 
@@ -55,82 +55,6 @@ const MONTH_NAMES: [&str; 12] = [
 /*
  * Auxiliary methods
  */
-
-/// Renders Markdown as GtkLabel markup. Single line breaks stay, as plain text notes rely on them.
-fn markdown_to_markup(text: &str) -> String {
-    const LINK_SCHEMES: [&str; 3] = ["http://", "https://", "mailto:"];
-
-    let mut markup = String::new();
-    // What closes each open tag, and the next number of each open list (none for bullets)
-    let mut closing = Vec::new();
-    let mut lists = Vec::new();
-
-    for event in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH) {
-        match event {
-            Event::Start(tag) => {
-                let (open, close) = match tag {
-                    Tag::Paragraph => ("", "\n\n"),
-                    Tag::Heading { level, .. } => match level {
-                        HeadingLevel::H1 => ("<span weight=\"bold\" size=\"x-large\">", "</span>\n\n"),
-                        HeadingLevel::H2 => ("<span weight=\"bold\" size=\"large\">", "</span>\n\n"),
-                        _ => ("<b>", "</b>\n\n"),
-                    },
-                    Tag::CodeBlock(_) => ("<tt>", "</tt>\n"),
-                    Tag::BlockQuote(_) | Tag::Emphasis => ("<i>", "</i>"),
-                    Tag::Strong => ("<b>", "</b>"),
-                    Tag::Strikethrough => ("<s>", "</s>"),
-                    // Other targets, such as local files, show as text
-                    Tag::Link { dest_url, .. } if LINK_SCHEMES.iter().any(|scheme| dest_url.starts_with(scheme)) => {
-                        markup.push_str(&format!("<a href=\"{}\">", glib::markup_escape_text(&dest_url)));
-                        ("", "</a>")
-                    }
-                    Tag::List(first_number) => {
-                        lists.push(first_number);
-                        ("", "\n")
-                    }
-                    Tag::Item => {
-                        if !markup.is_empty() && !markup.ends_with('\n') {
-                            markup.push('\n');
-                        }
-                        markup.push_str(&"    ".repeat(lists.len() - 1));
-                        match lists.last_mut() {
-                            Some(Some(number)) => {
-                                markup.push_str(&format!("{number}. "));
-                                *number += 1;
-                            }
-                            _ => markup.push_str("• "),
-                        }
-                        ("", "\n")
-                    }
-                    _ => ("", ""),
-                };
-                markup.push_str(open);
-                closing.push(close);
-            }
-            Event::End(tag) => {
-                match tag {
-                    TagEnd::List(_) => {
-                        lists.pop();
-                    }
-                    // One line break after an item, also when it holds paragraphs
-                    TagEnd::Item => markup.truncate(markup.trim_end_matches('\n').len()),
-                    _ => {}
-                }
-                markup.push_str(closing.pop().unwrap_or_default());
-            }
-            Event::Text(text) | Event::Html(text) | Event::InlineHtml(text) => {
-                markup.push_str(&glib::markup_escape_text(&text));
-            }
-            Event::Code(code) => markup.push_str(&format!("<tt>{}</tt>", glib::markup_escape_text(&code))),
-            Event::SoftBreak | Event::HardBreak => markup.push('\n'),
-            Event::Rule => markup.push_str("────────\n\n"),
-            _ => {}
-        }
-    }
-
-    markup.truncate(markup.trim_end().len());
-    markup
-}
 
 /// Whether a GtkLabel can show `markup`: Pango markup, plus the `<a>` links GtkLabel handles
 /// itself (an href, and optionally a title and class).
@@ -195,6 +119,14 @@ fn is_label_markup(markup: &str) -> bool {
 /// `SOUP_HTTP_URI_FLAGS | G_URI_FLAGS_PARSE_RELAXED`
 fn http_uri_flags() -> glib::UriFlags {
     glib::UriFlags::from_bits_truncate(soup::ffi::SOUP_HTTP_URI_FLAGS as u32) | glib::UriFlags::PARSE_RELAXED
+}
+
+/// The URIs that search for `location`: one for a maps application, one for the web browser.
+fn map_uris(location: &str) -> (String, String) {
+    // Escaped, so "%", "#" and "/" stay part of the search
+    let query = glib::Uri::escape_string(location.trim_ascii(), None, false);
+
+    (format!("maps:q={query}"), format!("https://www.openstreetmap.org/search?query={query}"))
 }
 
 /// Midnight UTC of the calendar date of `dt` (C builds a `GDate`).
@@ -463,16 +395,26 @@ mod imp {
             debug_assert!(window.is_some());
 
             let event = popover.imp().event.borrow().clone().expect("GcalEventPopover has an event");
-            let location = event.location();
-            let location = location.trim_ascii();
+            let (maps_uri, web_uri) = map_uris(&event.location());
+            debug_assert!(glib::Uri::is_valid(&maps_uri, glib::UriFlags::NONE).is_ok());
 
-            let uri = format!("maps:q={location}");
-            debug_assert!(glib::Uri::is_valid(&uri, glib::UriFlags::NONE).is_ok());
-
-            let uri_launcher = gtk::UriLauncher::new(&uri);
+            let uri_launcher = gtk::UriLauncher::new(&maps_uri);
             let popover = popover.clone();
             uri_launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
-                on_uri_launched_cb(&popover, result);
+                if result.is_ok() {
+                    popover.popdown();
+                    return;
+                }
+
+                // No maps application could be started: search in the web browser
+                let window = popover.root().and_downcast::<gtk::Window>();
+                let uri_launcher = gtk::UriLauncher::new(&web_uri);
+                uri_launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
+                    if let (Err(_), Some(window)) = (&result, popover.root().and_downcast::<GcalWindow>()) {
+                        window.add_toast(&gettext("Could not open the location"));
+                    }
+                    on_uri_launched_cb(&popover, result);
+                });
             });
         }
     }
@@ -504,7 +446,7 @@ mod imp {
         }
 
         fn update_placeholder_label(&self) {
-            self.placeholder_label.set_visible(!self.description_scrolled_window.get_visible());
+            self.placeholder_label.set_visible(!self.description_scrolled_window.is_visible());
         }
 
         fn add_meeting(&self, url: &str) {
@@ -551,11 +493,11 @@ mod imp {
             // "&nbsp;" becomes a no-break space, as in C
             let string = description.replace("<br>", "\n").replace("&nbsp;", "\u{a0}");
 
-            // HTML descriptions keep their markup and links; anything else is read as Markdown
-            if string.contains(['<', '&']) && is_label_markup(&string) {
+            // HTML descriptions keep their markup and links; plain text with "<" or "&" is escaped
+            if is_label_markup(&string) {
                 self.description_label.set_markup(&string);
             } else {
-                self.description_label.set_markup(&markdown_to_markup(&string));
+                self.description_label.set_markup(&glib::markup_escape_text(&string));
             }
             self.description_scrolled_window.set_visible(!string.is_empty());
         }
@@ -743,33 +685,16 @@ mod tests {
     }
 
     #[test]
-    fn markdown() {
-        let samples = [
-            ("**bold** *italic* ~~gone~~ `a < b`", "<b>bold</b> <i>italic</i> <s>gone</s> <tt>a &lt; b</tt>"),
-            ("# Title\n\nText", "<span weight=\"bold\" size=\"x-large\">Title</span>\n\nText"),
-            ("### Small\nText", "<b>Small</b>\n\nText"),
-            ("First line\nSecond line\n\n\nNext", "First line\nSecond line\n\nNext"),
-            ("Agenda:\n- a\n- b\n  - c\n\n3. x\n4. y\n\nEnd", "Agenda:\n\n• a\n• b\n    • c\n\n3. x\n4. y\n\nEnd"),
-            ("- one\n\n- two", "• one\n• two"),
-            ("```\nlet a = 1 < 2;\n```\nAfter", "<tt>let a = 1 &lt; 2;\n</tt>\nAfter"),
-            ("> quoted\n\nText\n\n---\nEnd", "<i>quoted\n\n</i>Text\n\n────────\n\nEnd"),
-            (
-                "[wiki](https://example.com/?a=1&b=2) <https://example.com>",
-                "<a href=\"https://example.com/?a=1&amp;b=2\">wiki</a> \
-                 <a href=\"https://example.com\">https://example.com</a>",
-            ),
-            ("[file](file:///etc/passwd) [relative](notes.md)", "file relative"),
-            // Plain text keeps its characters
-            ("snake_case_name, 2 * 3 * 4, R&D, a < b", "snake_case_name, 2 * 3 * 4, R&amp;D, a &lt; b"),
-            ("Bring <snacks> & <b>drinks", "Bring &lt;snacks&gt; &amp; &lt;b&gt;drinks"),
-            ("https://example.com/a_b_c?x=1&y=2", "https://example.com/a_b_c?x=1&amp;y=2"),
-            ("", ""),
-        ];
+    fn map_uris_escape_the_location() {
+        let (maps_uri, web_uri) = map_uris(" Brīvības iela 1, Rīga ");
+        assert_eq!(maps_uri, "maps:q=Br%C4%ABv%C4%ABbas%20iela%201%2C%20R%C4%ABga");
+        assert_eq!(web_uri, "https://www.openstreetmap.org/search?query=Br%C4%ABv%C4%ABbas%20iela%201%2C%20R%C4%ABga");
 
-        for (text, markup) in samples {
-            assert_eq!(markdown_to_markup(text), markup, "{text:?}");
-            assert!(is_label_markup(markup), "{markup:?}");
-        }
+        // Characters that would end the query or break the URI
+        let (maps_uri, web_uri) = map_uris("100% A/B #3 & more");
+        assert_eq!(maps_uri, "maps:q=100%25%20A%2FB%20%233%20%26%20more");
+        assert!(glib::Uri::is_valid(&maps_uri, glib::UriFlags::NONE).is_ok());
+        assert!(web_uri.ends_with("?query=100%25%20A%2FB%20%233%20%26%20more"));
     }
 
     #[test]
