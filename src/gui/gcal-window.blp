@@ -171,14 +171,17 @@ template $GcalWindow: Adw.ApplicationWindow {
         sidebar: Adw.ToolbarView {
           [top]
           Adw.HeaderBar {
-            title-widget: Adw.InlineViewSwitcher {
+            show-title: false;
+
+            [end]
+            Adw.InlineViewSwitcher {
               stack: sidebar_pages;
               display-mode: icons;
 
               styles [
                 "round",
               ]
-            };
+            }
           }
 
           content: Stack sidebar_stack {

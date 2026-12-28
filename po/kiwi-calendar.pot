@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kiwi-calendar 52.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
-"POT-Creation-Date: 2026-12-28 15:54+0200\n"
+"POT-Creation-Date: 2026-12-28 22:05+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -210,7 +210,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/gui/application.rs:391 src/gui/gcal-window.blp:461
+#: src/gui/application.rs:391 src/gui/gcal-window.blp:464
 msgid "Weather"
 msgstr ""
 
@@ -259,7 +259,7 @@ msgid "Calendar Settings"
 msgstr ""
 
 #: src/gui/calendar_management/gcal-calendars-page.blp:5
-#: src/gui/gcal-window.blp:190 src/gui/gcal-window.blp:413
+#: src/gui/gcal-window.blp:193 src/gui/gcal-window.blp:416
 msgid "Calendars"
 msgstr ""
 
@@ -1090,71 +1090,71 @@ msgstr ""
 msgid "Drop Event Files to Import"
 msgstr ""
 
-#: src/gui/gcal-window.blp:208 src/gui/gcal-window.blp:420
+#: src/gui/gcal-window.blp:211 src/gui/gcal-window.blp:423
 msgid "Inbox"
 msgstr ""
 
-#: src/gui/gcal-window.blp:224
+#: src/gui/gcal-window.blp:227
 msgid "Toggle Sidebar"
 msgstr ""
 
-#: src/gui/gcal-window.blp:241
+#: src/gui/gcal-window.blp:244
 msgctxt "tooltip"
 msgid "Add Event"
 msgstr ""
 
-#: src/gui/gcal-window.blp:258
+#: src/gui/gcal-window.blp:261
 msgid "Main Menu"
 msgstr ""
 
-#: src/gui/gcal-window.blp:264
+#: src/gui/gcal-window.blp:267
 msgctxt "tooltip"
 msgid "Search"
 msgstr ""
 
-#: src/gui/gcal-window.blp:270
+#: src/gui/gcal-window.blp:273
 msgid ""
 "Calendars cannot be loaded or saved. Make sure that Evolution Data Server is "
 "installed, then restart Calendar."
 msgstr ""
 
-#: src/gui/gcal-window.blp:284
+#: src/gui/gcal-window.blp:287
 msgid "_Month"
 msgstr ""
 
-#: src/gui/gcal-window.blp:297
+#: src/gui/gcal-window.blp:300
 msgid "_Week"
 msgstr ""
 
-#: src/gui/gcal-window.blp:310
+#: src/gui/gcal-window.blp:313
 msgid "_Agenda"
 msgstr ""
 
-#: src/gui/gcal-window.blp:329
+#: src/gui/gcal-window.blp:332
 msgid "Manage Calendars"
 msgstr ""
 
-#: src/gui/gcal-window.blp:358
+#: src/gui/gcal-window.blp:361
 msgid "_Today"
 msgstr ""
 
-#: src/gui/gcal-window.blp:362
+#: src/gui/gcal-window.blp:365
 msgid "Go to Today"
 msgstr ""
 
-#: src/gui/gcal-window.blp:449
+#: src/gui/gcal-window.blp:452
 msgid "_Synchronize Calendars"
 msgstr ""
 
-#: src/gui/gcal-window.blp:456
+#: src/gui/gcal-window.blp:459
 msgid "_Date & Time Settings…"
 msgstr ""
 
-#: src/gui/gcal-window.blp:471
+#: src/gui/gcal-window.blp:474
 msgid "_Keyboard Shortcuts"
 msgstr ""
 
-#: src/gui/gcal-window.blp:476
+#: src/gui/gcal-window.blp:479
 msgid "_About Calendar"
 msgstr ""
 
