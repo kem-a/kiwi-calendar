@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "kiwi-calendar"
-version = "52.0.0"
+version = "52.0.1"
 dependencies = [
  "eds",
  "gettext-rs",
