@@ -159,7 +159,7 @@ fn create_row_func(data: &glib::Object) -> gtk::Widget {
     calendar.bind_property("name", &label, "label").sync_create().build();
     calendar.bind_property("name", &label, "tooltip-text").sync_create().build();
 
-    let image = gtk::Image::from_icon_name("checkmark-small-symbolic");
+    let image = gtk::Image::from_icon_name("object-select-symbolic");
     calendar.bind_property("visible", &image, "visible").sync_create().build();
 
     box_.append(&icon);

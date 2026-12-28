@@ -412,10 +412,10 @@ mod imp {
             self.read_only_icon.set_visible(calendar_is_read_only);
 
             if calendar_is_read_only {
-                self.action_button.set_icon_name("info-outline-symbolic");
+                self.action_button.set_icon_name("dialog-information-symbolic");
                 self.action_button.set_tooltip_text(Some(&gettext("View Additional Details")));
             } else {
-                self.action_button.set_icon_name("edit-symbolic");
+                self.action_button.set_icon_name("document-edit-symbolic");
                 self.action_button.set_tooltip_text(Some(&gettext("Edit Additional Details")));
             }
         }

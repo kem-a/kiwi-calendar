@@ -245,7 +245,7 @@ mod eds {
     use kiwi_calendar::gui::event_popover::GcalEventPopover;
     use kiwi_calendar::gui::event_widget::GcalEventWidget;
     use kiwi_calendar::gui::importer::import_dialog::GcalImportDialog;
-    use kiwi_calendar::gui::inbox_button::GcalInboxButton;
+    use kiwi_calendar::gui::inbox::GcalInbox;
     use kiwi_calendar::gui::invitation_row::GcalInvitationRow;
     use kiwi_calendar::gui::response_buttons::GcalResponseButtons;
     use kiwi_calendar::gui::search_button::GcalSearchButton;
@@ -1271,14 +1271,22 @@ mod eds {
         let manager = app.context().manager();
         let now = glib::DateTime::now_local().unwrap();
         let window = present_window(&app, &now);
-        let inbox = find::<GcalInboxButton>(&window);
+        let inbox = find::<GcalInbox>(&window);
+        let sidebar_stack = inbox.parent().and_downcast::<gtk::Stack>().unwrap();
+        // The pages of the sidebar switcher
+        let sidebar_pages = find_all::<adw::InlineViewSwitcher>(&window)
+            .into_iter()
+            .filter_map(|switcher| switcher.stack())
+            .find(|stack| stack.child_by_name("inbox").is_some())
+            .unwrap();
         let listed = || -> Vec<String> {
             find_all::<GcalInvitationRow>(&inbox).iter().map(|row| row.event().summary().to_string()).collect()
         };
-        // The number on the button
+        // The number on the sidebar switcher
+        let inbox_page = sidebar_pages.page(&sidebar_pages.child_by_name("inbox").unwrap());
         let count = || -> Option<String> {
-            let label = find_all::<gtk::Label>(&inbox).into_iter().find(|label| label.has_css_class("numeric")).unwrap();
-            label.is_visible().then(|| label.label().to_string())
+            let number = inbox_page.badge_number();
+            (number > 0).then(|| number.to_string())
         };
         assert!(listed().is_empty());
         assert_eq!(count(), None);
@@ -1305,11 +1313,20 @@ mod eds {
         let calendar = manager.calendars().into_iter().find(|calendar| calendar.name().as_deref() == Some("Invitations")).unwrap();
         assert_eq!(calendar.user_address().as_deref(), Some("me@example.org"));
 
-        let menu_button = find::<gtk::MenuButton>(&inbox);
-        menu_button.popup();
-        let popover = menu_button.popover().unwrap();
+        // The sidebar starts with the calendars
+        assert_eq!(sidebar_stack.visible_child_name().as_deref(), Some("calendars"));
+        save_png(&window, "invitations-calendars.png");
+        // The switcher slides the inbox in
+        let settings = gtk::Settings::default().unwrap();
+        settings.set_gtk_enable_animations(true);
+        sidebar_pages.set_visible_child_name("inbox");
+        assert_eq!(sidebar_stack.visible_child_name().as_deref(), Some("inbox"));
+        assert_eq!(sidebar_stack.transition_type(), gtk::StackTransitionType::SlideLeftRight);
+        assert!(sidebar_stack.is_transition_running());
+        wait_for("the inbox", 10, || inbox.is_mapped() && !sidebar_stack.is_transition_running());
+        settings.set_gtk_enable_animations(false);
         save_png(&window, "invitations-window.png");
-        save_png(&popover, "invitations-popover.png");
+        save_png(&inbox, "invitations-inbox.png");
 
         let answer = |summary: &str, label: &str| {
             let row = find_all::<GcalInvitationRow>(&inbox).into_iter().find(|row| row.event().summary() == summary).unwrap();
@@ -1375,8 +1392,7 @@ mod eds {
         wait_for("the answer to the newer version", 30, || listed().is_empty());
         assert_eq!(statuses(&server.get("moving"), "me@example.org"), ["ACCEPTED"]);
         assert_eq!(count(), None);
-        save_png(&popover, "invitations-empty.png");
-        menu_button.popdown();
+        save_png(&inbox, "invitations-empty.png");
 
         // The preview of an event shows the answer and can change it, for the series from any occurrence
         let subscriber = TestSubscriber::new(&app, &local_range(&now, &now.add_days(80).unwrap()));
@@ -1468,15 +1484,20 @@ mod eds {
         }
         // A cancelled occurrence is only shown
         assert_eq!(offers("Guest evening"), (false, false));
-        menu_button.popup();
-        save_png(&popover, "invitations-cancelled.png");
+        save_png(&inbox, "invitations-cancelled.png");
 
-        // Deleting goes through the undo toast and closes the inbox. Nothing is saved before
+        // Deleting goes through the undo toast, and the card is hidden meanwhile
         let n_puts = server.puts().len();
         button_labelled(&row("Dinner"), "_Delete Event").unwrap().emit_clicked();
         wait_for("the undo toast", 10, || has_label(&window, "Event deleted"));
-        wait_for("the closed inbox", 10, || !popover.is_visible());
+        assert!(!row("Dinner").get_visible() && row("Called off").get_visible());
+        button_labelled(&window, "_Undo").expect("the undo button").emit_clicked();
+        assert!(row("Dinner").get_visible());
+        iterate_for(500);
         assert!(server.deletes().is_empty());
+
+        button_labelled(&row("Dinner"), "_Delete Event").unwrap().emit_clicked();
+        assert!(!row("Dinner").get_visible());
         button_labelled(&row("Called off"), "_Delete Event").unwrap().emit_clicked();
         wait_or(
             "the deleted events",

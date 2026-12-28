@@ -170,19 +170,44 @@ template $GcalWindow: Adw.ApplicationWindow {
 
         sidebar: Adw.ToolbarView {
           [top]
-          Adw.HeaderBar {}
+          Adw.HeaderBar {
+            title-widget: Adw.InlineViewSwitcher {
+              stack: sidebar_pages;
+              display-mode: icons;
 
-          content: Box {
-            orientation: vertical;
+              styles [
+                "round",
+              ]
+            };
+          }
 
-            $GcalDateChooser date_chooser {
-              split-month-year: true;
-              vexpand: false;
-              active-date: bind template.active-date bidirectional;
-              notify::active-date => $active_date_changed_cb(template);
+          content: Stack sidebar_stack {
+            transition-type: slide_left_right;
+            visible-child-name: bind sidebar_pages.visible-child-name;
+
+            StackPage {
+              name: "calendars";
+              title: _("Calendars");
+
+              child: Box {
+                orientation: vertical;
+
+                $GcalDateChooser date_chooser {
+                  split-month-year: true;
+                  vexpand: false;
+                  active-date: bind template.active-date bidirectional;
+                  notify::active-date => $active_date_changed_cb(template);
+                }
+
+                $GcalCalendarList calendars_list {}
+              };
             }
 
-            $GcalCalendarList calendars_list {}
+            StackPage {
+              name: "inbox";
+              title: _("Inbox");
+              child: $GcalInbox inbox {};
+            }
           };
         };
 
@@ -215,9 +240,6 @@ template $GcalWindow: Adw.ApplicationWindow {
               action-name: "win.new-event";
               tooltip-text: C_("tooltip", "Add Event");
             }
-
-            [start]
-            $GcalInboxButton inbox_button {}
 
             [start]
             $GcalSyncIndicator sync_indicator {}
@@ -381,6 +403,23 @@ template $GcalWindow: Adw.ApplicationWindow {
       month_page.visible: false;
       agenda_page.visible: true;
     }
+  }
+}
+
+// The pages of the sidebar switcher; AdwViewStack cannot slide, so sidebar_stack shows them
+Adw.ViewStack sidebar_pages {
+  Adw.ViewStackPage {
+    name: "calendars";
+    title: _("Calendars");
+    icon-name: "x-office-calendar-symbolic";
+    child: Adw.Bin {};
+  }
+
+  Adw.ViewStackPage inbox_page {
+    name: "inbox";
+    title: _("Inbox");
+    icon-name: "mail-unread-symbolic";
+    child: Adw.Bin {};
   }
 }
 

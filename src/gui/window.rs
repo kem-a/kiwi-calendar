@@ -54,7 +54,7 @@ use crate::gui::drop_overlay::GcalDropOverlay;
 use crate::gui::event_editor::event_editor_dialog::GcalEventEditorDialog;
 use crate::gui::event_widget::{GcalEventPreviewAction, GcalEventWidget};
 use crate::gui::importer::import_dialog::GcalImportDialog;
-use crate::gui::inbox_button::GcalInboxButton;
+use crate::gui::inbox::GcalInbox;
 use crate::gui::quick_add_popover::GcalQuickAddPopover;
 use crate::gui::search_button::GcalSearchButton;
 use crate::gui::sync_indicator::GcalSyncIndicator;
@@ -99,6 +99,10 @@ mod imp {
         pub(super) agenda_page: TemplateChild<adw::ViewStackPage>,
         #[template_child]
         pub(super) header_bar: TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub(super) inbox: TemplateChild<GcalInbox>,
+        #[template_child]
+        pub(super) inbox_page: TemplateChild<adw::ViewStackPage>,
         #[template_child]
         pub(super) overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
@@ -181,7 +185,7 @@ mod imp {
             GcalDateChooser::ensure_type();
             GcalEventEditorDialog::ensure_type();
             GcalCalendarManagementDialog::ensure_type();
-            GcalInboxButton::ensure_type();
+            GcalInbox::ensure_type();
             GcalManager::ensure_type();
             GcalMonthView::ensure_type();
             GcalQuickAddPopover::ensure_type();
@@ -413,6 +417,7 @@ mod imp {
             for widget in widgets.iter().chain(&agenda_view_widgets).chain(&date_chooser_widgets) {
                 widget.set_visible(false);
             }
+            imp.inbox.set_event_visible(event, false);
         }
 
         /* Drop Target related */
@@ -674,6 +679,7 @@ mod imp {
             for widget in &widgets {
                 widget.set_visible(true);
             }
+            self.inbox.set_event_visible(&event, true);
 
             self.delete_event_toast.replace(None);
         }
@@ -796,6 +802,10 @@ mod imp {
 
             // gcal_window_init() after the template, then gcal_window_constructed(): nothing sets
             // the window's own properties before constructed() runs.
+
+            // The number of invitations on the sidebar switcher
+            let invitations = context.invitations().model();
+            invitations.bind_property("n-items", &*self.inbox_page, "badge-number").sync_create().build();
 
             /* Set up actions */
             obj.add_action_entries([

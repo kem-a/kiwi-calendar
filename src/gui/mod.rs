@@ -11,7 +11,7 @@ pub mod event_widget_pool;
 pub mod fading_label;
 pub mod gizmo;
 pub mod importer;
-pub mod inbox_button;
+pub mod inbox;
 pub mod invitation_row;
 pub mod meeting_row;
 pub mod overflow_bin;

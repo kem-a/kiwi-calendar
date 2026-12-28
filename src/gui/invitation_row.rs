@@ -63,10 +63,6 @@ mod imp {
             if let Some(window) = obj.root().and_downcast::<GcalWindow>() {
                 window.remove_event(&obj.event(), GcalRecurrenceModType::All);
             }
-            // The event is listed until the undo toast goes away
-            if let Some(popover) = obj.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
-                popover.popdown();
-            }
         }
     }
 

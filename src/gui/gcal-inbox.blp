@@ -1,0 +1,40 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $GcalInbox: Adw.Bin {
+  child: Stack stack {
+    StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        title: _("No Invitations");
+
+        styles [
+          "compact",
+        ]
+      };
+    }
+
+    StackPage {
+      name: "invitations";
+
+      child: ScrolledWindow {
+        hscrollbar-policy: never;
+
+        child: ListBox listbox {
+          selection-mode: none;
+          valign: start;
+          margin-top: 6;
+          margin-bottom: 12;
+          margin-start: 12;
+          margin-end: 12;
+          row-activated => $on_row_activated_cb() swapped;
+
+          styles [
+            "boxed-list-separate",
+          ]
+        };
+      };
+    }
+  };
+}
