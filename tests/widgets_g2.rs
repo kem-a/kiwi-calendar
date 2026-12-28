@@ -395,6 +395,23 @@ fn event_popover_description_and_location() {
         assert_eq!(description.text(), "Bring <snacks> & drinks");
         assert_eq!(location.text(), "Café & <Bar>");
 
+        // Markdown is rendered
+        let event = stub_event();
+        event.set_description(Some("Bring **snacks**\n- and [drinks](https://example.com)"));
+        let popover = GcalEventPopover::new(&event);
+        let (description, _) = popover_labels(&popover);
+        assert_eq!(description.text(), "Bring snacks\n\n• and drinks");
+        assert!(description.label().contains("<b>snacks</b>"), "{}", description.label());
+
+        // The placeholder shows only without notes
+        let placeholder = |popover: &GcalEventPopover| {
+            find_all::<gtk::Label>(popover).into_iter().find(|label| label.label() == "No event notes").unwrap()
+        };
+        assert!(!placeholder(&popover).get_visible());
+        let event = stub_event();
+        event.set_description(None);
+        assert!(placeholder(&GcalEventPopover::new(&event)).get_visible());
+
         // Markup in the description keeps its links; a URL location is linked and escaped
         let url = "https://example.com/?a=1&b=2";
         let event = stub_event();
