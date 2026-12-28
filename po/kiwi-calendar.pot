@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kiwi-calendar 52.0.1\n"
 "Report-Msgid-Bugs-To: https://github.com/kem-a/kiwi-calendar/issues\n"
-"POT-Creation-Date: 2026-12-28 22:45+0200\n"
+"POT-Creation-Date: 2026-12-28 22:47+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -170,7 +170,7 @@ msgstr ""
 msgid "Google Calendar"
 msgstr ""
 
-#: src/core/event.rs:827 src/gui/event_popover.rs:299
+#: src/core/event.rs:827 src/gui/event_popover.rs:376
 msgid "%1$s – %2$s"
 msgstr ""
 
@@ -718,7 +718,8 @@ msgstr ""
 msgid "_Delete Event"
 msgstr ""
 
-#: src/gui/event_editor/gcal-notes-section.blp:9
+#: src/gui/event_editor/gcal-notes-section.blp:4
+#: src/gui/event_editor/gcal-notes-section.blp:29
 msgid "Notes"
 msgstr ""
 
@@ -867,130 +868,130 @@ msgstr ""
 msgid "%1$s, %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:41 src/gui/quick_add_popover.rs:60
+#: src/gui/event_popover.rs:42 src/gui/quick_add_popover.rs:60
 msgid "January"
 msgstr ""
 
-#: src/gui/event_popover.rs:42 src/gui/quick_add_popover.rs:61
+#: src/gui/event_popover.rs:43 src/gui/quick_add_popover.rs:61
 msgid "February"
 msgstr ""
 
-#: src/gui/event_popover.rs:43 src/gui/quick_add_popover.rs:62
+#: src/gui/event_popover.rs:44 src/gui/quick_add_popover.rs:62
 msgid "March"
 msgstr ""
 
-#: src/gui/event_popover.rs:44 src/gui/quick_add_popover.rs:63
+#: src/gui/event_popover.rs:45 src/gui/quick_add_popover.rs:63
 msgid "April"
 msgstr ""
 
-#: src/gui/event_popover.rs:45 src/gui/quick_add_popover.rs:64
+#: src/gui/event_popover.rs:46 src/gui/quick_add_popover.rs:64
 msgid "May"
 msgstr ""
 
-#: src/gui/event_popover.rs:46 src/gui/quick_add_popover.rs:65
+#: src/gui/event_popover.rs:47 src/gui/quick_add_popover.rs:65
 msgid "June"
 msgstr ""
 
-#: src/gui/event_popover.rs:47 src/gui/quick_add_popover.rs:66
+#: src/gui/event_popover.rs:48 src/gui/quick_add_popover.rs:66
 msgid "July"
 msgstr ""
 
-#: src/gui/event_popover.rs:48 src/gui/quick_add_popover.rs:67
+#: src/gui/event_popover.rs:49 src/gui/quick_add_popover.rs:67
 msgid "August"
 msgstr ""
 
-#: src/gui/event_popover.rs:49 src/gui/quick_add_popover.rs:68
+#: src/gui/event_popover.rs:50 src/gui/quick_add_popover.rs:68
 msgid "September"
 msgstr ""
 
-#: src/gui/event_popover.rs:50 src/gui/quick_add_popover.rs:69
+#: src/gui/event_popover.rs:51 src/gui/quick_add_popover.rs:69
 msgid "October"
 msgstr ""
 
-#: src/gui/event_popover.rs:51 src/gui/quick_add_popover.rs:70
+#: src/gui/event_popover.rs:52 src/gui/quick_add_popover.rs:70
 msgid "November"
 msgstr ""
 
-#: src/gui/event_popover.rs:52 src/gui/quick_add_popover.rs:71
+#: src/gui/event_popover.rs:53 src/gui/quick_add_popover.rs:71
 msgid "December"
 msgstr ""
 
-#: src/gui/event_popover.rs:166
+#: src/gui/event_popover.rs:243
 msgid "Today %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:168
+#: src/gui/event_popover.rs:245
 msgid "Tomorrow %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:170
+#: src/gui/event_popover.rs:247
 msgid "Yesterday %s"
 msgstr ""
 
-#: src/gui/event_popover.rs:175
+#: src/gui/event_popover.rs:252
 msgid "%1$s %2$d, %3$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:181
+#: src/gui/event_popover.rs:258
 msgid "%1$s %2$d, %3$d, %4$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:186 src/gui/event_popover.rs:250
+#: src/gui/event_popover.rs:263 src/gui/event_popover.rs:327
 #: src/gui/views/agenda_view.rs:52
 msgid "Today"
 msgstr ""
 
-#: src/gui/event_popover.rs:188 src/gui/event_popover.rs:252
+#: src/gui/event_popover.rs:265 src/gui/event_popover.rs:329
 #: src/gui/views/agenda_view.rs:54 src/gui/window.rs:250
 msgid "Tomorrow"
 msgstr ""
 
-#: src/gui/event_popover.rs:190 src/gui/event_popover.rs:254
+#: src/gui/event_popover.rs:267 src/gui/event_popover.rs:331
 #: src/gui/views/agenda_view.rs:56 src/gui/window.rs:231
 msgid "Yesterday"
 msgstr ""
 
-#: src/gui/event_popover.rs:195 src/gui/event_popover.rs:259
+#: src/gui/event_popover.rs:272 src/gui/event_popover.rs:336
 msgid "%1$s %2$d"
 msgstr ""
 
-#: src/gui/event_popover.rs:200 src/gui/event_popover.rs:265
+#: src/gui/event_popover.rs:277 src/gui/event_popover.rs:342
 msgid "%1$s %2$d, %3$d"
 msgstr ""
 
-#: src/gui/event_popover.rs:215
+#: src/gui/event_popover.rs:292
 msgid "Today, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:219
+#: src/gui/event_popover.rs:296
 msgid "Tomorrow, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:223
+#: src/gui/event_popover.rs:300
 msgid "Yesterday, %1$s – %2$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:229
+#: src/gui/event_popover.rs:306
 msgid "%1$s %2$d, %3$s – %4$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:239
+#: src/gui/event_popover.rs:316
 msgid "%1$s %2$d, %3$d, %4$s – %5$s"
 msgstr ""
 
-#: src/gui/event_popover.rs:378 src/gui/gcal-event-popover.blp:77
+#: src/gui/event_popover.rs:455 src/gui/gcal-event-popover.blp:77
 msgid "Export Event"
 msgstr ""
 
-#: src/gui/event_popover.rs:414
+#: src/gui/event_popover.rs:491
 msgid "Could not open the location"
 msgstr ""
 
-#: src/gui/event_popover.rs:435
+#: src/gui/event_popover.rs:512
 msgid "View Additional Details"
 msgstr ""
 
-#: src/gui/event_popover.rs:438
+#: src/gui/event_popover.rs:515
 msgid "Edit Additional Details"
 msgstr ""
 
