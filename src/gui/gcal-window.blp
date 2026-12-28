@@ -331,6 +331,7 @@ template $GcalWindow: Adw.ApplicationWindow {
               icon-name: "x-office-calendar-symbolic";
               tooltip-text: _("Manage Calendars");
               action-name: "win.show-calendars";
+              valign: center;
             }
 
             [start]
@@ -344,6 +345,7 @@ template $GcalWindow: Adw.ApplicationWindow {
               icon-name: bind $get_next_date_icon(views_stack.visible-child);
               tooltip-text: bind $get_next_date_tooltip(views_stack.visible-child-name);
               action-name: "win.next-date";
+              valign: center;
             }
 
             [end]
@@ -351,11 +353,13 @@ template $GcalWindow: Adw.ApplicationWindow {
               icon-name: bind $get_previous_date_icon(views_stack.visible-child);
               tooltip-text: bind $get_previous_date_tooltip(views_stack.visible-child-name);
               action-name: "win.previous-date";
+              valign: center;
             }
 
             [end]
             Button {
               action-name: "win.today";
+              valign: center;
 
               child: Adw.ButtonContent {
                 label: _("_Today");

@@ -25,6 +25,13 @@ use adw::subclass::prelude::*;
 use crate::gui::common::date_chooser::GcalDateChooser;
 use crate::i18n::gettext;
 
+/// Puts the month name of a date format in bold markup.
+pub fn bold_month(format: &str) -> String {
+    let format = glib::markup_escape_text(format);
+    let month = if format.contains("%OB") { "%OB" } else { "%B" };
+    format.replacen(month, &format!("<b>{month}</b>"), 1)
+}
+
 mod imp {
     use super::*;
 
@@ -40,7 +47,9 @@ mod imp {
         pub(super) active: Cell<bool>,
 
         #[template_child]
-        pub(super) button: TemplateChild<gtk::MenuButton>,
+        pub(super) button_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) static_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) stack: TemplateChild<gtk::Stack>,
     }
@@ -72,8 +81,10 @@ mod imp {
             // Translators: %OB is the month name and %Y is the year.
             // More formats can be found on the doc:
             // https://docs.gtk.org/glib/method.DateTime.format.html
-            if let Some(Ok(label)) = active_date.as_ref().map(|date| date.format(&gettext("%OB %Y"))) {
-                self.button.set_label(&label);
+            let format = bold_month(&gettext("%OB %Y"));
+            if let Some(Ok(markup)) = active_date.as_ref().map(|date| date.format(&format)) {
+                self.button_label.set_markup(&markup);
+                self.static_label.set_markup(&markup);
             }
 
             self.active_date.replace(active_date);

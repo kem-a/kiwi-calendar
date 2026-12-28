@@ -89,6 +89,12 @@ entry.compact > text {
   background-image: image(color-mix(in srgb, currentColor 8%, transparent));
 }
 
+/* Month and year above the views; the markup makes the month bold */
+label.month-year-title {
+  font-size: 200%;
+  font-weight: normal;
+}
+
 /* Date chooser */
 
 /* month/year controls */

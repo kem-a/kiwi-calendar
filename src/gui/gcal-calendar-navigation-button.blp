@@ -10,11 +10,18 @@ template $GcalCalendarNavigationButton: Adw.Bin {
 
       child: MenuButton button {
         popover: popover_date_chooser;
-        label: _("_Choose Date");
-        use-underline: true;
-        can-shrink: true;
         tooltip-text: _("Choose a Date");
         always-show-arrow: true;
+
+        child: Label button_label {
+          styles [
+            "month-year-title",
+          ]
+
+          label: _("_Choose Date");
+          use-underline: true;
+          ellipsize: end;
+        };
       };
     }
 
@@ -23,10 +30,9 @@ template $GcalCalendarNavigationButton: Adw.Bin {
 
       child: Label static_label {
         styles [
-          "heading",
+          "month-year-title",
         ]
 
-        label: bind button.label no-sync-create;
         margin-start: 9;
         margin-end: 9;
       };

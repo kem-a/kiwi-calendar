@@ -18,7 +18,7 @@ use kiwi_calendar::core::calendar::{GcalCalendar, GcalCalendarExt};
 use kiwi_calendar::core::event::GcalEvent;
 use kiwi_calendar::gui::application::GcalApplication;
 use kiwi_calendar::gui::calendar_list::GcalCalendarList;
-use kiwi_calendar::gui::calendar_navigation_button::GcalCalendarNavigationButton;
+use kiwi_calendar::gui::calendar_navigation_button::{GcalCalendarNavigationButton, bold_month};
 use kiwi_calendar::gui::common::calendar_combo_row::GcalCalendarComboRow;
 use kiwi_calendar::gui::common::calendar_row::GcalCalendarRow;
 use kiwi_calendar::gui::common::stack_label::GcalStackLabel;
@@ -490,7 +490,13 @@ fn calendar_navigation_button() {
         let date = glib::DateTime::from_local(2025, 3, 14, 0, 0, 0.0).unwrap();
         button.set_property("active-date", &date);
         assert_eq!(button.property::<glib::DateTime>("active-date"), date);
-        assert_eq!(menu_button.label().unwrap(), date.format("%OB %Y").unwrap());
+        // The month is bold, the year is not.
+        let label = menu_button.child().and_downcast::<gtk::Label>().unwrap();
+        assert_eq!(label.label(), date.format("<b>%OB</b> %Y").unwrap());
+        assert_eq!(label.text(), date.format("%OB %Y").unwrap());
+        assert_eq!(bold_month("%Y. %OB"), "%Y. <b>%OB</b>");
+        assert_eq!(bold_month("%B %Y"), "<b>%B</b> %Y");
+        assert_eq!(bold_month("%Y年 %m月"), "%Y年 %m月");
 
         button.set_property("active", false);
         assert!(!button.property::<bool>("active"));
