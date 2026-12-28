@@ -432,6 +432,11 @@ agenda-view listview > header {
   color: inherit;
 }
 
+/* The number of invitations on the sidebar switcher, red as on macOS */
+.sidebar-pane inline-view-switcher indicatorbin.badge > indicator {
+  background: var(--red-3);
+}
+
 label.no-events {
   font-style: italic;
 }
